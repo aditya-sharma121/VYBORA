@@ -1,0 +1,44 @@
+{
+  "name": "VYBORA — Feel Every Beat.",
+  "short_name": "VYBORA",
+  "description": "Premium cross-platform music streaming for your private circle of friends.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#050508",
+  "theme_color": "#050508",
+  "categories": ["music", "entertainment"],
+  "icons": [
+    {
+      "src": "/icons/vybora-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/vybora-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Search Music",
+      "short_name": "Search",
+      "url": "/?view=search"
+    },
+    {
+      "name": "Your Library",
+      "short_name": "Library",
+      "url": "/?view=library"
+    },
+    {
+      "name": "Playlists",
+      "short_name": "Playlists",
+      "url": "/?view=playlists"
+    }
+  ]
+}
