@@ -8,6 +8,7 @@ import {
   validatePlaylistName,
 } from '@/lib/validation';
 import { SEED_SONGS } from '@/data/seedCatalogue';
+import { VyboraMedia, isNativeAndroidMediaAvailable } from '@/native/mediaPlayerBridge';
 
 describe('VYBORA utility functions', () => {
   it('formats track durations accurately', () => {
@@ -66,5 +67,12 @@ describe('VYBORA seed catalogue licensing', () => {
       expect(song.license_source.length).toBeGreaterThan(0);
       expect(song.duration_seconds).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('VYBORA Capacitor Android bridge', () => {
+  it('reports non-native in web/jsdom environment and exposes VyboraMedia plugin proxy', () => {
+    expect(isNativeAndroidMediaAvailable()).toBe(false);
+    expect(VyboraMedia).toBeDefined();
   });
 });

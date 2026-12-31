@@ -7,6 +7,7 @@ export interface NativeTrackPayload {
   album: string;
   artworkUrl?: string;
   audioUrl: string;
+  audioBase64?: string;
   durationSeconds?: number;
 }
 
@@ -29,12 +30,28 @@ export interface VyboraMediaPlugin {
     eventName: 'remoteCommand',
     listener: (data: { command: 'next' | 'previous' | 'play' | 'pause' | 'stop' }) => void
   ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'playbackError',
+    listener: (data: { message: string }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 const VyboraMedia = registerPlugin<VyboraMediaPlugin>('VyboraMedia');
 
 export function isNativeAndroidMediaAvailable(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+export async function blobUrlToBase64(blobUrl: string): Promise<string> {
+  const response = await fetch(blobUrl);
+  const buffer = await response.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
 }
 
 export { VyboraMedia };

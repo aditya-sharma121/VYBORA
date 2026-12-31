@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { useLibrary } from '@/context/LibraryContext';
 import { getOrCreateSynthTrackUrl } from '@/lib/synthAudio';
 import { shuffleArray } from '@/lib/utils';
-import { VyboraMedia, isNativeAndroidMediaAvailable } from '@/native/mediaPlayerBridge';
+import { VyboraMedia, blobUrlToBase64, isNativeAndroidMediaAvailable } from '@/native/mediaPlayerBridge';
 import type { RepeatMode, Song } from '@/types/music';
 
 interface PlayerContextValue {
@@ -65,8 +65,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [repeat, setRepeat] = useState<RepeatMode>('off');
   const [error, setError] = useState<string | null>(null);
 
-  const stateRef = useRef({ currentSong, queue, repeat, shuffle, isMuted, volume });
-  stateRef.current = { currentSong, queue, repeat, shuffle, isMuted, volume };
+  const stateRef = useRef({ currentSong, queue, repeat, shuffle, isMuted, volume, currentTime });
+  stateRef.current = { currentSong, queue, repeat, shuffle, isMuted, volume, currentTime };
 
   const getAudio = useCallback((): HTMLAudioElement => {
     if (!audioRef.current) {
@@ -126,20 +126,32 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       if (isNativeAndroidMediaAvailable()) {
         try {
+          const isBlobUrl = url.startsWith('blob:');
+          const audioBase64 = isBlobUrl ? await blobUrlToBase64(url) : undefined;
           await VyboraMedia.playTrack({
             id: song.id,
             title: song.title,
             artist: song.artist_name,
             album: song.album_title,
             artworkUrl: song.artwork_url ?? undefined,
-            audioUrl: url,
+            audioUrl: isBlobUrl ? '' : url,
+            audioBase64,
             durationSeconds: song.duration_seconds,
           });
           setIsPlaying(true);
           setIsLoadingAudio(false);
           return;
-        } catch {
-          // Fall back to HTML5 Audio if native plugin is unavailable in the build
+        } catch (nativeErr) {
+          if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('blob:')) {
+            // Fall back to HTML5 Audio if native plugin call rejects
+          } else {
+            setIsPlaying(false);
+            setIsLoadingAudio(false);
+            setError(
+              nativeErr instanceof Error ? nativeErr.message : 'Native playback failed.'
+            );
+            return;
+          }
         }
       }
 
@@ -194,6 +206,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } else if (rep === 'all') {
       await playSongInternal(q[0]);
     } else {
+      if (isNativeAndroidMediaAvailable()) {
+        void VyboraMedia.stop();
+      }
       const audio = audioRef.current;
       if (audio) {
         audio.pause();
@@ -205,10 +220,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [playSongInternal]);
 
   const prevTrack = useCallback(async () => {
-    const { currentSong: active, queue: q, repeat: rep } = stateRef.current;
-    const audio = audioRef.current;
-    if (audio && audio.currentTime > 3) {
-      audio.currentTime = 0;
+    const { currentSong: active, queue: q, repeat: rep, currentTime: activePos } = stateRef.current;
+    if (activePos > 3) {
+      if (isNativeAndroidMediaAvailable()) {
+        void VyboraMedia.seekTo({ positionMs: 0 });
+      } else if (audioRef.current) {
+        audioRef.current.currentTime = 0;
+      }
       setCurrentTime(0);
       return;
     }
@@ -389,6 +407,75 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       audio.removeEventListener('error', onError);
     };
   }, [getAudio, nextTrack, updateMediaSession]);
+
+  // Wire Capacitor Android Media3 native event listeners
+  useEffect(() => {
+    if (!isNativeAndroidMediaAvailable()) return;
+
+    const handles: Array<{ remove: () => Promise<void> }> = [];
+    let disposed = false;
+
+    async function registerNativeListeners() {
+      const stateHandle = await VyboraMedia.addListener('playbackState', (data) => {
+        if (disposed) return;
+        setIsPlaying(data.isPlaying);
+        if (Number.isFinite(data.positionMs)) {
+          setCurrentTime(data.positionMs / 1000);
+        }
+        if (Number.isFinite(data.durationMs) && data.durationMs > 0) {
+          setDuration(data.durationMs / 1000);
+        }
+      });
+
+      const endedHandle = await VyboraMedia.addListener('trackEnded', () => {
+        if (disposed) return;
+        if (stateRef.current.repeat === 'one' && stateRef.current.currentSong) {
+          void playSongInternal(stateRef.current.currentSong);
+        } else {
+          void nextTrack();
+        }
+      });
+
+      const remoteHandle = await VyboraMedia.addListener('remoteCommand', (data) => {
+        if (disposed) return;
+        if (data.command === 'next') void nextTrack();
+        else if (data.command === 'previous') void prevTrack();
+        else if (data.command === 'play') void VyboraMedia.resume();
+        else if (data.command === 'pause') void VyboraMedia.pause();
+        else if (data.command === 'stop') {
+          void VyboraMedia.stop();
+          setIsPlaying(false);
+        }
+      });
+
+      const errHandle = await VyboraMedia.addListener('playbackError', (data) => {
+        if (disposed) return;
+        setIsPlaying(false);
+        setIsLoadingAudio(false);
+        setError(data.message || 'Native Android playback error.');
+      });
+
+      if (disposed) {
+        await Promise.all([
+          stateHandle.remove(),
+          endedHandle.remove(),
+          remoteHandle.remove(),
+          errHandle.remove(),
+        ]);
+      } else {
+        handles.push(stateHandle, endedHandle, remoteHandle, errHandle);
+      }
+    }
+
+    void registerNativeListeners();
+
+    return () => {
+      disposed = true;
+      for (const handle of handles) {
+        void handle.remove();
+      }
+    };
+  }, [nextTrack, playSongInternal, prevTrack]);
 
   // Wire Media Session API hardware/OS controls
   useEffect(() => {
