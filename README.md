@@ -64,12 +64,24 @@ npm run preview    # Preview production build
 
 ```bash
 npm run build
-npx cap add android   # First time only
 npx cap sync android
-npx cap open android  # Opens in Android Studio to build Debug / Release APK
 ```
 
-To enable native background playback on Android, ensure Android Studio / Android SDK is installed locally, sync the native `VyboraPlaybackService` and `VyboraMediaPlugin` Kotlin files included in `android-native-media3/` (and copied into `android/` once generated), and test on a physical Android device before claiming background playback verified.
+To build the Debug APK from the repository root:
+
+1. Configure `android/local.properties` (gitignored) with your local Android SDK path (API 35 & Build-Tools 35.0.0), for example:
+   ```properties
+   sdk.dir=D\:\\Android\\Sdk
+   ```
+2. Ensure `JAVA_HOME` points to JDK 21+ (such as Android Studio's bundled JBR, e.g. `C:\Program Files\Android\Android Studio\jbr`), since Capacitor 7 targets Java 21.
+3. Run Gradle from the repository root:
+   ```powershell
+   .\android\gradlew.bat -p android assembleDebug --no-daemon
+   ```
+   Or open `android/` in Android Studio (`npx cap open android`) to build Debug / Release APKs.
+4. The signed debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+To verify native background playback on Android, install the APK on a physical Android device and test background playback, notification controls, and lock-screen controls.
 
 ---
 
