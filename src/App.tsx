@@ -4,9 +4,12 @@ import {
   Home,
   Library,
   ListMusic,
+  RefreshCw,
   Search,
   Shield,
+  Sparkles,
   User,
+  X,
 } from 'lucide-react';
 import { AuthScreen } from '@/components/AuthScreen';
 import { FullPlayerModal } from '@/components/FullPlayerModal';
@@ -14,8 +17,9 @@ import { MiniPlayerBar } from '@/components/MiniPlayerBar';
 import { SplashScreen } from '@/components/SplashScreen';
 import { VyboraLogo } from '@/components/VyboraLogo';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
-import { LibraryProvider } from '@/context/LibraryContext';
+import { LibraryProvider, useLibrary } from '@/context/LibraryContext';
 import { PlayerProvider, usePlayer } from '@/context/PlayerContext';
+import { UpdateProvider, useAppUpdate } from '@/context/UpdateContext';
 import { AdminScreen } from '@/screens/AdminScreen';
 import { HomeScreen } from '@/screens/HomeScreen';
 import { LibraryScreen } from '@/screens/LibraryScreen';
@@ -31,7 +35,9 @@ interface BeforeInstallPromptEvent extends Event {
 
 const VyboraShell: React.FC = () => {
   const { user, isAuthenticated, isLoading } = useAuth();
-  const { currentSong } = usePlayer();
+  const { liveNotice, clearLiveNotice } = useLibrary();
+  const { currentSong, isPlaying } = usePlayer();
+  const { updateAvailable, isUpdating, dismissed, applyUpdate, dismissBanner } = useAppUpdate();
   const [showSplash, setShowSplash] = useState(true);
   const [screen, setScreen] = useState<AppScreen>('home');
   const [fullPlayerOpen, setFullPlayerOpen] = useState(false);
@@ -201,6 +207,58 @@ const VyboraShell: React.FC = () => {
 
       {/* Full Screen Player Modal */}
       <FullPlayerModal open={fullPlayerOpen} onClose={() => setFullPlayerOpen(false)} />
+
+      {/* Live Catalogue Sync Toast */}
+      {liveNotice && (
+        <div className="fixed top-4 right-4 z-40 flex items-center gap-2.5 rounded-2xl border border-violet-500/35 bg-[#12111d]/95 px-4 py-2.5 text-xs font-medium text-violet-100 shadow-2xl backdrop-blur-xl animate-vyb-fade">
+          <Sparkles className="h-4 w-4 text-violet-400 shrink-0" />
+          <span>{liveNotice}</span>
+          <button
+            type="button"
+            onClick={clearLiveNotice}
+            aria-label="Dismiss notification"
+            className="text-zinc-400 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Safe Automatic App Update Banner (shown when audio is playing or updating) */}
+      {updateAvailable && !dismissed && (
+        <div className="fixed bottom-36 md:bottom-24 right-4 z-40 flex max-w-sm items-center gap-3 rounded-2xl border border-violet-500/40 bg-[#12111d]/95 px-4 py-3 text-xs text-zinc-100 shadow-2xl backdrop-blur-xl animate-vyb-fade">
+          <RefreshCw className={`h-4 w-4 text-violet-400 shrink-0 ${isUpdating ? 'animate-spin' : ''}`} />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-white">
+              {isUpdating ? 'Updating VYBORA...' : 'New VYBORA update ready'}
+            </p>
+            <p className="text-[11px] text-zinc-400">
+              {isPlaying
+                ? 'Waiting so your track keeps playing, or update now.'
+                : 'Refreshing app assets safely...'}
+            </p>
+          </div>
+          {!isUpdating && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => void applyUpdate()}
+                className="rounded-lg bg-violet-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-violet-500 transition"
+              >
+                Update
+              </button>
+              <button
+                type="button"
+                onClick={dismissBanner}
+                aria-label="Later"
+                className="p-1 text-zinc-400 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -210,7 +268,9 @@ export const App: React.FC = () => {
     <AuthProvider>
       <LibraryProvider>
         <PlayerProvider>
-          <VyboraShell />
+          <UpdateProvider>
+            <VyboraShell />
+          </UpdateProvider>
         </PlayerProvider>
       </LibraryProvider>
     </AuthProvider>

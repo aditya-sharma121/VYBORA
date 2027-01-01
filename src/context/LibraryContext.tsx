@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { SEED_ALBUMS, SEED_ARTISTS, SEED_PLAYLISTS, SEED_SONGS } from '@/data/seedCatalogue';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -22,6 +22,9 @@ interface LibraryContextValue {
   recentlyPlayed: RecentlyPlayedEntry[];
   isLoading: boolean;
   error: string | null;
+  realtimeStatus: 'connected' | 'connecting' | 'local-preview';
+  liveNotice: string | null;
+  clearLiveNotice: () => void;
   isFavorite: (songId: string) => boolean;
   toggleFavorite: (songId: string) => Promise<void>;
   recordPlay: (songId: string) => Promise<void>;
@@ -39,7 +42,7 @@ interface LibraryContextValue {
     albums: Album[];
     playlists: Playlist[];
   };
-  refreshLibrary: () => Promise<void>;
+  refreshLibrary: (options?: { silent?: boolean }) => Promise<void>;
 }
 
 const STORAGE_KEYS = {
@@ -79,6 +82,23 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [realtimeStatus, setRealtimeStatus] = useState<'connected' | 'connecting' | 'local-preview'>(
+    isSupabaseConfigured ? 'connecting' : 'local-preview'
+  );
+  const [liveNotice, setLiveNotice] = useState<string | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearLiveNotice = useCallback(() => {
+    setLiveNotice(null);
+  }, []);
+
+  const showLiveNotice = useCallback((message: string) => {
+    setLiveNotice(message);
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => {
+      setLiveNotice(null);
+    }, 4500);
+  }, []);
 
   const persistLocal = useCallback((key: string, value: unknown) => {
     try {
@@ -88,7 +108,7 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   }, []);
 
-  const refreshLibrary = useCallback(async () => {
+  const refreshLibrary = useCallback(async (options?: { silent?: boolean }) => {
     if (!isSupabaseConfigured || !supabase || !isAuthenticated || !user) {
       const customSongs = readJson<Song[]>(STORAGE_KEYS.customSongs, []);
       setSongs([...customSongs, ...SEED_SONGS]);
@@ -97,10 +117,13 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setPlaylists(readJson<Playlist[]>(STORAGE_KEYS.playlists, SEED_PLAYLISTS));
       setFavoriteIds(readJson<string[]>(STORAGE_KEYS.favorites, ['song-violet-drift']));
       setRecentlyPlayed(readJson<RecentlyPlayedEntry[]>(STORAGE_KEYS.recent, []));
+      setRealtimeStatus('local-preview');
       return;
     }
 
-    setIsLoading(true);
+    if (!options?.silent) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const [artistsRes, albumsRes, songsRes, playlistsRes, plSongsRes, plMembersRes, favsRes, recentRes] =
@@ -206,8 +229,61 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [isAuthenticated, user]);
 
   useEffect(() => {
-    refreshLibrary();
+    void refreshLibrary();
   }, [refreshLibrary]);
+
+  // Supabase Realtime: automatically sync new songs, albums, artists, and shared playlists across all devices
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !isAuthenticated || !user) {
+      setRealtimeStatus('local-preview');
+      return;
+    }
+
+    const client = supabase;
+    setRealtimeStatus('connecting');
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleSync = (table: string, eventType: string) => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void refreshLibrary({ silent: true });
+        if (table === 'songs' && eventType === 'INSERT') {
+          showLiveNotice('New song added to VYBORA');
+        } else if (table === 'songs' || table === 'albums' || table === 'artists') {
+          showLiveNotice('Music catalogue synced live');
+        } else if (table === 'playlists' || table === 'playlist_songs') {
+          showLiveNotice('Playlists synced live');
+        }
+      }, 350);
+    };
+
+    const channel = client
+      .channel('vybora-live-catalogue')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'songs' }, (payload) =>
+        scheduleSync('songs', payload.eventType)
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'albums' }, (payload) =>
+        scheduleSync('albums', payload.eventType)
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'artists' }, (payload) =>
+        scheduleSync('artists', payload.eventType)
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'playlists' }, (payload) =>
+        scheduleSync('playlists', payload.eventType)
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'playlist_songs' }, (payload) =>
+        scheduleSync('playlist_songs', payload.eventType)
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') setRealtimeStatus('connected');
+      });
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+      void client.removeChannel(channel);
+    };
+  }, [isAuthenticated, refreshLibrary, showLiveNotice, user]);
 
   const isFavorite = useCallback((songId: string) => favoriteIds.includes(songId), [favoriteIds]);
 
@@ -645,6 +721,9 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       recentlyPlayed,
       isLoading,
       error,
+      realtimeStatus,
+      liveNotice,
+      clearLiveNotice,
       isFavorite,
       toggleFavorite,
       recordPlay,
@@ -668,6 +747,9 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       recentlyPlayed,
       isLoading,
       error,
+      realtimeStatus,
+      liveNotice,
+      clearLiveNotice,
       isFavorite,
       toggleFavorite,
       recordPlay,

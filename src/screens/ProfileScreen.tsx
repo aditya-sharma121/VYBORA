@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Check, LogOut, Palette, Shield, Sliders, User } from 'lucide-react';
+import { Check, LogOut, Palette, Radio, RefreshCw, Shield, Sliders, User } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useLibrary } from '@/context/LibraryContext';
+import { useAppUpdate } from '@/context/UpdateContext';
 import type { AccentTheme, AudioQuality } from '@/types/music';
 
 const THEMES: Array<{ id: AccentTheme; label: string; swatch: string }> = [
@@ -12,8 +14,19 @@ const THEMES: Array<{ id: AccentTheme; label: string; swatch: string }> = [
 
 export const ProfileScreen: React.FC = () => {
   const { user, mode, updateProfile, signOut } = useAuth();
+  const { realtimeStatus } = useLibrary();
+  const {
+    currentVersion,
+    latestVersion,
+    updateAvailable,
+    isChecking,
+    lastCheckedAt,
+    checkForUpdates,
+    applyUpdate,
+  } = useAppUpdate();
   const [displayName, setDisplayName] = useState(user?.display_name ?? '');
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [updateCheckMsg, setUpdateCheckMsg] = useState<string | null>(null);
 
   if (!user) return null;
 
@@ -146,6 +159,72 @@ export const ProfileScreen: React.FC = () => {
             );
           })}
         </div>
+      </section>
+
+      {/* App Updates & Live Sync */}
+      <section className="rounded-3xl border border-white/8 bg-[#0b0b12] p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-white font-semibold text-sm">
+              <Radio className="h-4 w-4 text-violet-400" />
+              Live Updates & Sync
+            </div>
+            <p className="mt-1 text-xs text-zinc-400">
+              Build: <code className="text-zinc-200">{currentVersion}</code> • Realtime:{' '}
+              <span
+                className={
+                  realtimeStatus === 'connected'
+                    ? 'text-emerald-400'
+                    : realtimeStatus === 'connecting'
+                    ? 'text-amber-300'
+                    : 'text-zinc-400'
+                }
+              >
+                {realtimeStatus === 'connected'
+                  ? 'Live Connected'
+                  : realtimeStatus === 'connecting'
+                  ? 'Connecting...'
+                  : 'Local Preview'}
+              </span>
+            </p>
+            {lastCheckedAt && (
+              <p className="mt-0.5 text-[11px] text-zinc-500">
+                Last checked: {new Date(lastCheckedAt).toLocaleTimeString()}
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {updateAvailable ? (
+              <button
+                type="button"
+                onClick={() => void applyUpdate()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-500 transition"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Install Update {latestVersion ? `(${latestVersion})` : ''}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isChecking}
+                onClick={async () => {
+                  const found = await checkForUpdates();
+                  setUpdateCheckMsg(
+                    found
+                      ? 'New update detected and ready to apply.'
+                      : 'You are on the latest available VYBORA version.'
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/[0.08] disabled:opacity-50 transition"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isChecking ? 'animate-spin' : ''}`} />
+                {isChecking ? 'Checking...' : 'Check for Updates'}
+              </button>
+            )}
+          </div>
+        </div>
+        {updateCheckMsg && <p className="text-xs text-violet-300">{updateCheckMsg}</p>}
       </section>
 
       {/* Logout */}

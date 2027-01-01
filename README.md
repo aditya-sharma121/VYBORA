@@ -12,10 +12,10 @@
 
 - React 19 and TypeScript
 - Vite 6
-- Supabase JavaScript client for backend and authentication integration
+- Supabase JavaScript client for backend, authentication, and Realtime sync
 - Capacitor 7 for the Android application
 - Vitest and jsdom for tests
-- Android native Media3 integration is maintained in the Android project
+- Android native Media3 integration (`VyboraPlaybackService` & `VyboraMediaPlugin`) is maintained in the Android project
 
 ## Run locally
 
@@ -52,7 +52,12 @@
 
    Use the public anon/publishable key only in the client. **Never put a Supabase `service_role` key or other private secrets in frontend environment variables or commit them to Git.**
 
-5. Start the development server:
+5. Run all SQL migrations in **Supabase Dashboard → SQL Editor** in order:
+   1. `supabase/migrations/0001_initial_schema.sql`
+   2. `supabase/migrations/0002_storage_policies.sql`
+   3. `supabase/migrations/0003_enable_realtime.sql`
+
+6. Start the development server:
    ```bash
    npm run dev
    ```
@@ -71,6 +76,12 @@ Vite prints the local development URL in the terminal.
 | `npm run test:watch` | Run Vitest in watch mode |
 | `npm run cap:sync` | Build the web app and sync it into the Android project |
 | `npm run cap:open` | Open the Android project in Android Studio |
+
+## Automatic updates (Laptop & Android)
+
+- **Laptop PWA & Browser:** Every production build emits a build-stamped `/version.json` and stamps `sw.js` with the unique build version. The app checks for new Vercel deployments on startup, focus, and every 5 minutes, updates cached assets in the background, and refreshes safely when audio is not playing (or shows a non-intrusive update banner while a track is playing).
+- **Live Music Catalogue (Android & Laptop):** `LibraryContext` subscribes to **Supabase Realtime** (`postgres_changes` on `songs`, `albums`, `artists`, `playlists`, and `playlist_songs` enabled by `0003_enable_realtime.sql`) so newly uploaded tracks appear across all devices automatically without refreshing or rebuilding.
+- **Android Capacitor Live Updates:** When `CAPACITOR_SERVER_URL` is set (for example `https://vybora-aditya-sharma121.vercel.app`) during `npx cap sync android`, the APK loads the live Vercel web bundle directly over HTTPS while preserving native Media3 background playback (`VyboraMedia` + `VyboraPlaybackService`). Only native Kotlin, permission, or Capacitor plugin changes require a new APK.
 
 ## Android
 
@@ -91,8 +102,6 @@ Then open the native project:
 ```bash
 npm run cap:open
 ```
-
-A new native Android APK is required when native Android code or bundled app files need to change. A web deployment alone does not automatically replace the bundled web assets inside an already-installed Capacitor APK unless a separately configured and tested remote-update mechanism is in place.
 
 ## Continuous integration and APK artifact
 

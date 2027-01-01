@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VYBORA — Offline</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #050508;
+        color: #f4f4f5;
+        font-family: system-ui, -apple-system, sans-serif;
+        padding: 24px;
+        text-align: center;
+      }
+      .card {
+        max-width: 360px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: #0b0b12;
+        border-radius: 24px;
+        padding: 28px 24px;
+      }
+      h1 { margin: 0 0 8px; font-size: 20px; letter-spacing: 0.12em; }
+      p { margin: 0 0 20px; font-size: 13px; color: #a1a1aa; line-height: 1.5; }
+      button {
+        border: 0;
+        border-radius: 9999px;
+        background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+        color: #fff;
+        font-weight: 600;
+        font-size: 13px;
+        padding: 10px 22px;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>VYBORA</h1>
+      <p>Waiting for internet connection to load the latest VYBORA experience.</p>
+      <button onclick="window.location.reload()">Retry</button>
+    </div>
+  </body>
+</html>

@@ -16,6 +16,7 @@ VYBORA uses Supabase for Authentication, PostgreSQL (with strict Row Level Secur
 In **Supabase Dashboard -> SQL Editor**, run the files in order:
 1. `supabase/migrations/0001_initial_schema.sql`
 2. `supabase/migrations/0002_storage_policies.sql`
+3. `supabase/migrations/0003_enable_realtime.sql` (enables live Supabase Realtime sync for songs, albums, artists, and shared playlists across all devices)
 
 ## 3. Promote Your Owner Account to Admin
 Sign up inside VYBORA with your email, then run this query in the SQL Editor (replace the email with yours):
