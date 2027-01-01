@@ -233,6 +233,25 @@ export const SEED_SONGS: Song[] = [
     created_at: nowIso,
     synth_preset: 'prism-horizon',
   },
+  {
+    id: 'song-haryanvi-test-beat',
+    title: 'Haryanvi Test Beat',
+    artist_id: 'artist-kora',
+    artist_name: 'Kora Pulse',
+    album_id: 'album-velvet',
+    album_title: 'Velvet Afterhours',
+    artwork_url: generateGradientArtwork('HT', '#d97706', '#431407'),
+    audio_url: '',
+    duration_seconds: 30,
+    genre: 'Haryanvi-inspired Electronic',
+    license_type: 'CC0',
+    license_source: 'VYBORA Original Procedural Synth Engine',
+    attribution: 'Original VYBORA test composition; not a recording or song by Sapna Choudhary.',
+    play_count: 0,
+    uploaded_by: null,
+    created_at: nowIso,
+    synth_preset: 'neon-velvet',
+  },,
 ];
 
 export const SEED_PLAYLISTS: Playlist[] = [
