@@ -100,7 +100,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const stored = localStorage.getItem(LOCAL_PROFILE_KEY);
         if (stored && active) {
-          const profile = JSON.parse(stored) as Profile;
+          const profile = { ...(JSON.parse(stored) as Profile), role: 'user' as const };
+          localStorage.setItem(LOCAL_PROFILE_KEY, JSON.stringify(profile));
           applyAccentTheme(profile.accent_theme);
           setState({
             user: profile,
@@ -183,7 +184,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Local preview account creation (explicitly marked as local-only)
     const profile: Profile = {
       ...buildDefaultProfile(createId('local'), email.trim(), displayName),
-      role: 'admin',
     };
     localStorage.setItem(LOCAL_PROFILE_KEY, JSON.stringify(profile));
     applyAccentTheme(profile.accent_theme);
@@ -214,10 +214,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Local preview sign in
     const existingRaw = localStorage.getItem(LOCAL_PROFILE_KEY);
     const existing = existingRaw ? (JSON.parse(existingRaw) as Profile) : null;
-    const profile: Profile = existing ?? {
-      ...buildDefaultProfile('local-owner', email.trim(), email.split('@')[0] || 'Friend'),
-      role: 'admin',
-    };
+    const profile: Profile = existing
+      ? { ...existing, role: 'user' }
+      : buildDefaultProfile('local-owner', email.trim(), email.split('@')[0] || 'Friend');
     localStorage.setItem(LOCAL_PROFILE_KEY, JSON.stringify(profile));
     applyAccentTheme(profile.accent_theme);
     setState({
@@ -298,7 +297,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const enterLocalPreview = useCallback((displayName = 'Circle Owner') => {
     const profile: Profile = {
       ...buildDefaultProfile('local-owner', 'owner@vybora.local', displayName),
-      role: 'admin',
     };
     localStorage.setItem(LOCAL_PROFILE_KEY, JSON.stringify(profile));
     applyAccentTheme(profile.accent_theme);
