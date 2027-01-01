@@ -251,7 +251,7 @@ export const SEED_SONGS: Song[] = [
     uploaded_by: null,
     created_at: nowIso,
     synth_preset: 'neon-velvet',
-  },,
+  },
 ];
 
 export const SEED_PLAYLISTS: Playlist[] = [
