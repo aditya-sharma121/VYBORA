@@ -158,27 +158,34 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       if (songsRes.data && songsRes.data.length > 0) {
-        setSongs(
-          songsRes.data.map((row: Record<string, unknown>) => ({
-            id: String(row.id),
-            title: String(row.title),
-            artist_id: String(row.artist_id),
-            artist_name: (row.artists as { name?: string } | null)?.name ?? 'Unknown Artist',
-            album_id: (row.album_id as string | null) ?? null,
-            album_title: (row.albums as { title?: string } | null)?.title ?? 'Single',
-            artwork_url: (row.artwork_url as string | null) ?? null,
-            audio_url: String(row.audio_url),
-            storage_path: (row.storage_path as string | null) ?? null,
-            duration_seconds: Number(row.duration_seconds ?? 0),
-            genre: String(row.genre ?? 'Electronic'),
-            license_type: (row.license_type as Song['license_type']) ?? 'CC0',
-            license_source: String(row.license_source ?? ''),
-            attribution: String(row.attribution ?? ''),
-            play_count: Number(row.play_count ?? 0),
-            uploaded_by: (row.uploaded_by as string | null) ?? null,
-            created_at: String(row.created_at),
-          }))
+        const databaseSongs = songsRes.data.map((row: Record<string, unknown>) => ({
+          id: String(row.id),
+          title: String(row.title),
+          artist_id: String(row.artist_id),
+          artist_name: (row.artists as { name?: string } | null)?.name ?? 'Unknown Artist',
+          album_id: (row.album_id as string | null) ?? null,
+          album_title: (row.albums as { title?: string } | null)?.title ?? 'Single',
+          artwork_url: (row.artwork_url as string | null) ?? null,
+          audio_url: String(row.audio_url),
+          storage_path: (row.storage_path as string | null) ?? null,
+          duration_seconds: Number(row.duration_seconds ?? 0),
+          genre: String(row.genre ?? 'Electronic'),
+          license_type: (row.license_type as Song['license_type']) ?? 'CC0',
+          license_source: String(row.license_source ?? ''),
+          attribution: String(row.attribution ?? ''),
+          play_count: Number(row.play_count ?? 0),
+          uploaded_by: (row.uploaded_by as string | null) ?? null,
+          created_at: String(row.created_at),
+        })) as Song[];
+        // Keep built-in CC0 demo tracks available alongside database uploads.
+        // Match by title + artist so existing database copies are not duplicated.
+        const databaseKeys = new Set(
+          databaseSongs.map((song) => `${song.title.trim().toLowerCase()}::${song.artist_name.trim().toLowerCase()}`)
         );
+        const missingSeedSongs = SEED_SONGS.filter(
+          (song) => !databaseKeys.has(`${song.title.trim().toLowerCase()}::${song.artist_name.trim().toLowerCase()}`)
+        );
+        setSongs([...databaseSongs, ...missingSeedSongs]);
       } else {
         // Fallback to built-in CC0 demo tracks until admin uploads real catalogue tracks
         setSongs(SEED_SONGS);
