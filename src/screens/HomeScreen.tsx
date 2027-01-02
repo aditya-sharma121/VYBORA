@@ -126,7 +126,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
               >
                 <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-zinc-900">
                   {pl.cover_url && (
-                    <img src={pl.cover_url} alt={pl.name} className="h-full w-full object-cover" />
+                    <img src={pl.cover_url} alt={pl.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
@@ -163,7 +163,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
               >
                 <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-zinc-900">
                   {song.artwork_url && (
-                    <img src={song.artwork_url} alt={song.title} className="h-full w-full object-cover" />
+                    <img src={song.artwork_url} alt={song.title} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                   )}
                   <span className="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-violet-600 text-white opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition shadow-xl">
                     <Play className="h-4 w-4 fill-current ml-0.5" />
@@ -195,7 +195,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
               >
                 <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-zinc-900">
                   {album.artwork_url ? (
-                    <img src={album.artwork_url} alt={album.title} className="h-full w-full object-cover" />
+                    <img src={album.artwork_url} alt={album.title} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                   ) : (
                     <Disc3 className="m-auto h-8 w-8 text-violet-400" />
                   )}
@@ -276,7 +276,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
             >
               <div className="h-20 w-20 overflow-hidden rounded-full border border-violet-500/30 bg-zinc-900">
                 {artist.avatar_url && (
-                  <img src={artist.avatar_url} alt={artist.name} className="h-full w-full object-cover" />
+                  <img src={artist.avatar_url} alt={artist.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                 )}
               </div>
               <p className="mt-3 text-sm font-semibold text-white">{artist.name}</p>
