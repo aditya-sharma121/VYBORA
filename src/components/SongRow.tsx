@@ -47,7 +47,12 @@ export const SongRow: React.FC<SongRowProps> = ({
         {song.artwork_url ? (
           <img
             src={song.artwork_url}
-            alt={song.title}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            decoding="async"
+            width={40}
+            height={40}
             className={`h-full w-full object-cover transition ${isActive ? 'brightness-50' : 'group-hover:brightness-50'}`}
           />
         ) : (
