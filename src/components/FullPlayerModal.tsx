@@ -108,6 +108,7 @@ export const FullPlayerModal: React.FC<FullPlayerModalProps> = ({ open, onClose 
               <img
                 src={currentSong.artwork_url}
                 alt={currentSong.title}
+                decoding="async"
                 className={`h-full w-full object-cover transition-transform duration-700 ${
                   isPlaying ? 'scale-105' : 'scale-100'
                 }`}
@@ -290,7 +291,7 @@ export const FullPlayerModal: React.FC<FullPlayerModalProps> = ({ open, onClose 
                       className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                     >
                       {song.artwork_url && (
-                        <img src={song.artwork_url} alt="" className="h-9 w-9 rounded-lg object-cover" />
+                        <img src={song.artwork_url} alt="" loading="lazy" decoding="async" className="h-9 w-9 rounded-lg object-cover" />
                       )}
                       <div className="min-w-0">
                         <p className={`truncate text-xs font-semibold ${active ? 'text-violet-300' : 'text-white'}`}>

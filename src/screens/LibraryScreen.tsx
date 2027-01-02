@@ -189,7 +189,7 @@ export const LibraryScreen: React.FC = () => {
               >
                 <div className="aspect-square w-full overflow-hidden rounded-xl bg-zinc-900">
                   {album.artwork_url && (
-                    <img src={album.artwork_url} alt={album.title} className="h-full w-full object-cover" />
+                    <img src={album.artwork_url} alt={album.title} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                   )}
                 </div>
                 <p className="mt-2.5 truncate text-sm font-semibold text-white">{album.title}</p>
@@ -211,6 +211,8 @@ export const LibraryScreen: React.FC = () => {
                 <img
                   src={artist.avatar_url}
                   alt={artist.name}
+                  loading="lazy"
+                  decoding="async"
                   className="h-20 w-20 rounded-full object-cover border border-violet-500/30"
                 />
               )}

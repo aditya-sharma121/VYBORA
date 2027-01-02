@@ -154,3 +154,12 @@ input[type="range"].vyb-range::-moz-range-thumb {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* Reduce GPU-heavy glass blur on narrow mobile devices while preserving the visual style. */
+@media (max-width: 767px) {
+  .vyb-glass {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+}

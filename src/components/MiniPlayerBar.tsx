@@ -70,6 +70,7 @@ export const MiniPlayerBar: React.FC<MiniPlayerBarProps> = ({ onOpenFullPlayer }
               <img
                 src={currentSong.artwork_url}
                 alt={currentSong.title}
+                decoding="async"
                 className="h-full w-full object-cover"
               />
             )}
