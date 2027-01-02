@@ -30,6 +30,17 @@ const ProfileScreen = lazy(() => import('@/screens/ProfileScreen').then((module)
 const SearchScreen = lazy(() => import('@/screens/SearchScreen').then((module) => ({ default: module.SearchScreen })));
 import type { AppScreen } from '@/types/music';
 
+function preloadScreen(screen: AppScreen): void {
+  switch (screen) {
+    case 'home': void import('@/screens/HomeScreen').catch(() => undefined); break;
+    case 'search': void import('@/screens/SearchScreen').catch(() => undefined); break;
+    case 'library': void import('@/screens/LibraryScreen').catch(() => undefined); break;
+    case 'playlists': void import('@/screens/PlaylistsScreen').catch(() => undefined); break;
+    case 'profile': void import('@/screens/ProfileScreen').catch(() => undefined); break;
+    case 'admin': void import('@/screens/AdminScreen').catch(() => undefined); break;
+  }
+}
+
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
@@ -115,6 +126,8 @@ const VyboraShell: React.FC = () => {
                 key={item.id}
                 type="button"
                 onClick={() => setScreen(item.id)}
+                onPointerDown={() => preloadScreen(item.id)}
+                onFocus={() => preloadScreen(item.id)}
                 className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
                   active
                     ? 'bg-violet-500/15 text-violet-200 border border-violet-500/25'
@@ -262,6 +275,8 @@ const VyboraShell: React.FC = () => {
               key={item.id}
               type="button"
               onClick={() => setScreen(item.id)}
+              onPointerDown={() => preloadScreen(item.id)}
+              onFocus={() => preloadScreen(item.id)}
               className={`flex flex-col items-center justify-center gap-1 px-2 py-1 text-[10px] font-medium transition ${
                 active ? 'text-violet-400' : 'text-zinc-500'
               }`}
