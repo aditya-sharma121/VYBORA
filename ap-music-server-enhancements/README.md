@@ -18,18 +18,19 @@ Reference helpers for your Termux-hosted **AP Music Server** (Node.js 24, Fastif
    npm install music-metadata
    ```
 2. Copy `streamAndMetadata.mjs` into your Termux AP Music Server folder.
-3. Add non-destructive columns to your existing SQLite table (never `DROP TABLE`):
+3. Keep the existing AP Music Server columns `filename`, `mime_type`, and `size`. Add only the metadata columns that are missing (never `DROP TABLE`):
    ```js
    for (const col of [
-     'ALTER TABLE songs ADD COLUMN mime_type TEXT',
-     'ALTER TABLE songs ADD COLUMN file_size INTEGER',
-     'ALTER TABLE songs ADD COLUMN duration REAL',
+     'ALTER TABLE songs ADD COLUMN duration_seconds INTEGER DEFAULT 0',
      'ALTER TABLE songs ADD COLUMN sha256 TEXT',
      'ALTER TABLE songs ADD COLUMN artwork_path TEXT',
    ]) {
-     try { db.exec(col); } catch { /* column already exists */ }
+     try { db.exec(col); } catch (error) {
+       if (!String(error.message).includes('duplicate column name')) throw error;
+     }
    }
    ```
+   This matches the Termux database schema used by this project: `filename` is the stored audio filename and `size` is its byte length.
 4. Expose Range headers in `@fastify/cors`:
    ```js
    await fastify.register(cors, {
@@ -40,6 +41,7 @@ Reference helpers for your Termux-hosted **AP Music Server** (Node.js 24, Fastif
 5. Wire the helpers into your Fastify 5 routes:
    ```js
    import fs from 'node:fs';
+   import path from 'node:path';
    import {
      computeFileSha256,
      extractAudioMetadata,
@@ -48,21 +50,33 @@ Reference helpers for your Termux-hosted **AP Music Server** (Node.js 24, Fastif
 
    fastify.get('/api/health', async () => ({ status: 'ok' }));
 
+   const musicDir = path.resolve('./storage/music');
+   const artworkDir = path.resolve('./storage/covers');
+
    fastify.get('/api/stream/:id', async (request, reply) => {
-     const row = db.prepare('SELECT file_path FROM songs WHERE id = ?').get(request.params.id);
-     if (!row || !fs.existsSync(row.file_path)) {
-       return reply.code(404).send({ error: 'Track not found' });
+     const row = db.prepare('SELECT filename FROM songs WHERE id = ?').get(request.params.id);
+     if (!row?.filename) return reply.code(404).send({ error: 'Track not found' });
+
+     // Resolve only a filename inside storage/music; never trust a client-supplied path.
+     const filePath = path.resolve(musicDir, path.basename(row.filename));
+     if (!filePath.startsWith(musicDir + path.sep) || !fs.existsSync(filePath)) {
+       return reply.code(404).send({ error: 'Track file not found' });
      }
-     return streamAudioWithRange(request, reply, row.file_path);
+     return streamAudioWithRange(request, reply, filePath);
    });
 
    fastify.get('/api/artwork/:id', async (request, reply) => {
      const row = db.prepare('SELECT artwork_path FROM songs WHERE id = ?').get(request.params.id);
-     if (!row?.artwork_path || !fs.existsSync(row.artwork_path)) {
-       return reply.code(404).send({ error: 'Artwork not found' });
+     if (!row?.artwork_path) return reply.code(404).send({ error: 'Artwork not found' });
+
+     const artworkPath = path.resolve(artworkDir, path.basename(row.artwork_path));
+     if (!artworkPath.startsWith(artworkDir + path.sep) || !fs.existsSync(artworkPath)) {
+       return reply.code(404).send({ error: 'Artwork file not found' });
      }
-     reply.type(row.artwork_path.endsWith('.png') ? 'image/png' : 'image/jpeg');
-     return reply.send(fs.createReadStream(row.artwork_path));
+     reply.type(artworkPath.endsWith('.png') ? 'image/png' : 'image/jpeg');
+     return reply.send(fs.createReadStream(artworkPath));
    });
    ```
-   When saving an upload in `POST /api/upload`, compute `const sha256 = await computeFileSha256(savedPath)` to reject or skip duplicates, and call `const meta = await extractAudioMetadata(savedPath, './artwork')` to populate `title`, `artist`, `album`, `duration`, `mime_type`, `file_size`, and `artwork_path`.
+   When saving an upload in `POST /api/upload`, compute `const sha256 = await computeFileSha256(savedPath)` to reject duplicates, and call `const meta = await extractAudioMetadata(savedPath, './storage/covers')`. Persist `meta.title`, `meta.artist`, `meta.album`, `meta.duration` as `duration_seconds`, `meta.mimeType` as `mime_type`, `meta.size` as `size`, plus `sha256` and `meta.artworkPath` as `artwork_path`. Keep `filename` as the generated basename stored under `storage/music`.
+
+   **Public access:** the catalogue and audio stream can be read by clients that can reach the server URL. Do not expose an unrestricted upload endpoint on a public server. Protect `POST /api/upload` with a server-side admin token (never a `VITE_*` secret), and allow only trusted admins to upload. For users outside your Wi-Fi, use a stable HTTPS public endpoint/tunnel; a Termux localhost or LAN URL is not public.

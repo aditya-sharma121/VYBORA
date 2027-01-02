@@ -29,14 +29,21 @@ interface ServerContextValue {
 const ServerContext = createContext<ServerContextValue | null>(null);
 
 function getInitialServerUrl(): string {
+  // A build-time public URL is the shared default for every VYBORA user.
+  // Keep the per-device saved URL only as a fallback for manual/local setups.
+  const envUrl = import.meta.env.VITE_AP_SERVER_URL?.trim();
+  if (envUrl) {
+    const normalizedEnvUrl = normalizeServerUrl(envUrl);
+    if (normalizedEnvUrl) return normalizedEnvUrl;
+  }
+
   try {
     const saved = localStorage.getItem(SERVER_URL_STORAGE_KEY);
     if (saved) return normalizeServerUrl(saved);
   } catch {
     // ignore storage access issues
   }
-  const envUrl = import.meta.env.VITE_AP_SERVER_URL?.trim();
-  return envUrl ? normalizeServerUrl(envUrl) : '';
+  return '';
 }
 
 function getInitialAutoSync(): boolean {

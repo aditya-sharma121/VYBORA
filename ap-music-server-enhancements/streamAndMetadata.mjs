@@ -91,10 +91,31 @@ export async function streamAudioWithRange(request, reply, filePath) {
     return reply.send({ error: 'Invalid Range header' });
   }
 
-  const start = match[1] ? Number(match[1]) : 0;
-  const end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
+  let start;
+  let end;
 
-  if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= total) {
+  if (!match[1] && match[2]) {
+    // Suffix range, e.g. bytes=-500 (the final 500 bytes).
+    const suffixLength = Number(match[2]);
+    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0 || total <= 0) {
+      reply.code(416);
+      reply.header('Content-Range', `bytes */${total}`);
+      return reply.send({ error: 'Requested range not satisfiable' });
+    }
+    start = Math.max(total - suffixLength, 0);
+    end = total - 1;
+  } else {
+    start = match[1] ? Number(match[1]) : 0;
+    end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
+  }
+
+  if (
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    total <= 0 ||
+    start > end ||
+    start >= total
+  ) {
     reply.code(416);
     reply.header('Content-Range', `bytes */${total}`);
     return reply.send({ error: 'Requested range not satisfiable' });

@@ -607,6 +607,9 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const uploadTrack = useCallback(
     async (input: UploadTrackInput) => {
       if (isApServerConfigured && serverUrl) {
+        if (user?.role !== 'admin') {
+          return { song: null, error: 'Only admins can upload tracks to AP Music Server.' };
+        }
         if (!input.audio_file) {
           return { song: null, error: 'Select an audio file to upload to AP Music Server.' };
         }
