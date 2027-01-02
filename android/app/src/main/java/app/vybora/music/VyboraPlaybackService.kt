@@ -8,6 +8,7 @@ import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -40,7 +41,20 @@ class VyboraPlaybackService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
+        // Mobile-network tuning: begin playback after a modest initial buffer,
+        // then keep a larger rolling buffer to reduce stalls on variable 3G links.
+        val mobileLoadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                25_000, // minBufferMs
+                60_000, // maxBufferMs
+                1_500,  // bufferForPlaybackMs
+                3_000   // bufferForPlaybackAfterRebufferMs
+            )
+            .setBackBuffer(0, false)
+            .build()
+
         val exoPlayer = ExoPlayer.Builder(this)
+            .setLoadControl(mobileLoadControl)
             .setAudioAttributes(audioAttributes, /* handleAudioFocus= */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
