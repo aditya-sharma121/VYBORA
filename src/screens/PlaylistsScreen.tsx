@@ -165,7 +165,7 @@ export const PlaylistsScreen: React.FC = () => {
               >
                 <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-zinc-900">
                   {pl.cover_url && (
-                    <img src={pl.cover_url} alt={pl.name} className="h-full w-full object-cover" />
+                    <img src={pl.cover_url} alt={pl.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
