@@ -51,45 +51,48 @@ export const SearchScreen: React.FC = () => {
     }
   };
 
-  // Query AP Music Server GET /api/songs?q=... when configured & online
+  // Search the cached catalogue synchronously first; a remote request is only
+  // needed when the local cache has no matching songs.
+  const localResults = useMemo(() => searchCatalogue(query), [query, searchCatalogue]);
+
+  // On 3G, avoid sending a request for every keystroke. Cancel obsolete requests
+  // so a slow response cannot waste bandwidth or overwrite a newer search.
   useEffect(() => {
     const trimmed = query.trim();
-    if (!isApConfigured || !serverUrl || !trimmed) {
+    if (!isApConfigured || !serverUrl || !trimmed || localResults.songs.length > 0 || connectionStatus !== 'online') {
       setRemoteSongs(null);
       setSearchingRemote(false);
       setSearchError(null);
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     setSearchingRemote(true);
     setSearchError(null);
 
     const timer = setTimeout(async () => {
       try {
-        const found = await searchServerSongs(serverUrl, trimmed);
-        if (!cancelled) {
+        const found = await searchServerSongs(serverUrl, trimmed, fetch, controller.signal);
+        if (!controller.signal.aborted) {
           setRemoteSongs(found);
           saveSearchTerm(trimmed);
         }
       } catch (err) {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setSearchError(err instanceof Error ? err.message : 'Backend search failed.');
           setRemoteSongs(null);
         }
       } finally {
-        if (!cancelled) setSearchingRemote(false);
+        if (!controller.signal.aborted) setSearchingRemote(false);
       }
-    }, 280);
+    }, 450);
 
     return () => {
-      cancelled = true;
       clearTimeout(timer);
+      controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isApConfigured, query, serverUrl]);
-
-  const localResults = useMemo(() => searchCatalogue(query), [query, searchCatalogue]);
+  }, [connectionStatus, isApConfigured, localResults.songs.length, query, serverUrl]);
   const displaySongs = isApConfigured && query.trim() && remoteSongs !== null ? remoteSongs : localResults.songs;
 
   const suggestions = useMemo(() => {
