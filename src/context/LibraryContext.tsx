@@ -73,9 +73,9 @@ const AP_CATALOGUE_CACHE_PREFIX = 'vybora_ap_catalogue_v1:';
 
 function getConfiguredApUrl(): string {
   const envUrl = import.meta.env.VITE_AP_SERVER_URL?.trim();
-  if (envUrl) return envUrl.replace(/\\/+$/, '');
+  if (envUrl) return envUrl.replace(/\/+$/, '');
   try {
-    return (localStorage.getItem('vybora_ap_server_url_v1') ?? '').replace(/\\/+$/, '');
+    return (localStorage.getItem('vybora_ap_server_url_v1') ?? '').replace(/\/+$/, '');
   } catch {
     return '';
   }
@@ -89,7 +89,7 @@ function readApCatalogueCache(): Song[] {
 
 function writeApCatalogueCache(url: string, songs: Song[]): void {
   try {
-    localStorage.setItem(AP_CATALOGUE_CACHE_PREFIX + encodeURIComponent(url.replace(/\\/+$/, '')), JSON.stringify(songs));
+    localStorage.setItem(AP_CATALOGUE_CACHE_PREFIX + encodeURIComponent(url.replace(/\/+$/, '')), JSON.stringify(songs));
   } catch {
     // A full or disabled storage must never block playback or catalogue refresh.
   }
@@ -207,7 +207,7 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       // Stale-while-revalidate: show the last complete catalogue immediately,
       // then refresh it in the background. This keeps repeat opens usable on 3G.
       const cachedSongs = readJson<Song[]>(
-        AP_CATALOGUE_CACHE_PREFIX + encodeURIComponent(serverUrl.replace(/\\/+$/, '')),
+        AP_CATALOGUE_CACHE_PREFIX + encodeURIComponent(serverUrl.replace(/\/+$/, '')),
         []
       );
       if (cachedSongs.length > 0) {
