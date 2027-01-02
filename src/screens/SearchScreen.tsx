@@ -67,6 +67,7 @@ export const SearchScreen: React.FC = () => {
     }
 
     const controller = new AbortController();
+    setRemoteSongs(null);
     setSearchingRemote(true);
     setSearchError(null);
 
