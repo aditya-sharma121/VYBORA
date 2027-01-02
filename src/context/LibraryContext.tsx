@@ -69,6 +69,32 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+const AP_CATALOGUE_CACHE_PREFIX = 'vybora_ap_catalogue_v1:';
+
+function getConfiguredApUrl(): string {
+  const envUrl = import.meta.env.VITE_AP_SERVER_URL?.trim();
+  if (envUrl) return envUrl.replace(/\\/+$/, '');
+  try {
+    return (localStorage.getItem('vybora_ap_server_url_v1') ?? '').replace(/\\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+function readApCatalogueCache(): Song[] {
+  const url = getConfiguredApUrl();
+  if (!url) return [];
+  return readJson<Song[]>(AP_CATALOGUE_CACHE_PREFIX + encodeURIComponent(url), []);
+}
+
+function writeApCatalogueCache(url: string, songs: Song[]): void {
+  try {
+    localStorage.setItem(AP_CATALOGUE_CACHE_PREFIX + encodeURIComponent(url.replace(/\\/+$/, '')), JSON.stringify(songs));
+  } catch {
+    // A full or disabled storage must never block playback or catalogue refresh.
+  }
+}
+
 function deriveArtistsFromSongs(songs: Song[]): Artist[] {
   const seen = new Map<string, Artist>();
   for (const song of songs) {
@@ -113,9 +139,18 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     connectionStatus: apConnectionStatus,
     syncVersion,
   } = useServer();
-  const [songs, setSongs] = useState<Song[]>(() => (isApServerConfigured ? [] : SEED_SONGS));
-  const [artists, setArtists] = useState<Artist[]>(() => (isApServerConfigured ? [] : SEED_ARTISTS));
-  const [albums, setAlbums] = useState<Album[]>(() => (isApServerConfigured ? [] : SEED_ALBUMS));
+  const [songs, setSongs] = useState<Song[]>(() => {
+    if (!isApServerConfigured) return SEED_SONGS;
+    return readApCatalogueCache();
+  });
+  const [artists, setArtists] = useState<Artist[]>(() => {
+    if (!isApServerConfigured) return SEED_ARTISTS;
+    return deriveArtistsFromSongs(readApCatalogueCache());
+  });
+  const [albums, setAlbums] = useState<Album[]>(() => {
+    if (!isApServerConfigured) return SEED_ALBUMS;
+    return deriveAlbumsFromSongs(readApCatalogueCache());
+  });
   const [playlists, setPlaylists] = useState<Playlist[]>(() =>
     readJson<Playlist[]>(STORAGE_KEYS.playlists, isApServerConfigured ? [] : SEED_PLAYLISTS)
   );
@@ -169,7 +204,18 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const refreshLibrary = useCallback(async (options?: { silent?: boolean }) => {
     if (isApServerConfigured && serverUrl) {
-      if (!options?.silent) {
+      // Stale-while-revalidate: show the last complete catalogue immediately,
+      // then refresh it in the background. This keeps repeat opens usable on 3G.
+      const cachedSongs = readJson<Song[]>(
+        AP_CATALOGUE_CACHE_PREFIX + encodeURIComponent(serverUrl.replace(/\\/+$/, '')),
+        []
+      );
+      if (cachedSongs.length > 0) {
+        setSongs(cachedSongs);
+        setArtists(deriveArtistsFromSongs(cachedSongs));
+        setAlbums(deriveAlbumsFromSongs(cachedSongs));
+        setIsLoading(false);
+      } else if (!options?.silent) {
         setIsLoading(true);
       }
       setError(null);
@@ -180,6 +226,7 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
           ...s,
           play_count: counts[s.id] ?? s.play_count ?? 0,
         }));
+        writeApCatalogueCache(serverUrl, enriched);
         setSongs(enriched);
         setArtists(deriveArtistsFromSongs(enriched));
         setAlbums(deriveAlbumsFromSongs(enriched));
@@ -188,11 +235,14 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setRecentlyPlayed(readJson<RecentlyPlayedEntry[]>(STORAGE_KEYS.recent, []));
         setRealtimeStatus('connected');
       } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to reach AP Music Server. Check Wi-Fi or Server Settings.'
-        );
+        // Keep cached songs playable while the server is slow or temporarily offline.
+        if (cachedSongs.length === 0) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to reach AP Music Server. Check Wi-Fi or Server Settings.'
+          );
+        }
       } finally {
         setIsLoading(false);
       }
