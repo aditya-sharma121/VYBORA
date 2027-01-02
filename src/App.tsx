@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import {
   Download,
   Home,
@@ -13,7 +13,6 @@ import {
   X,
 } from 'lucide-react';
 import { AuthScreen } from '@/components/AuthScreen';
-import { FullPlayerModal } from '@/components/FullPlayerModal';
 import { MiniPlayerBar } from '@/components/MiniPlayerBar';
 import { SplashScreen } from '@/components/SplashScreen';
 import { VyboraLogo } from '@/components/VyboraLogo';
@@ -22,12 +21,13 @@ import { LibraryProvider, useLibrary } from '@/context/LibraryContext';
 import { PlayerProvider, usePlayer } from '@/context/PlayerContext';
 import { ServerProvider, useServer } from '@/context/ServerContext';
 import { UpdateProvider, useAppUpdate } from '@/context/UpdateContext';
-import { AdminScreen } from '@/screens/AdminScreen';
-import { HomeScreen } from '@/screens/HomeScreen';
-import { LibraryScreen } from '@/screens/LibraryScreen';
-import { PlaylistsScreen } from '@/screens/PlaylistsScreen';
-import { ProfileScreen } from '@/screens/ProfileScreen';
-import { SearchScreen } from '@/screens/SearchScreen';
+const FullPlayerModal = lazy(() => import('@/components/FullPlayerModal').then((module) => ({ default: module.FullPlayerModal })));
+const AdminScreen = lazy(() => import('@/screens/AdminScreen').then((module) => ({ default: module.AdminScreen })));
+const HomeScreen = lazy(() => import('@/screens/HomeScreen').then((module) => ({ default: module.HomeScreen })));
+const LibraryScreen = lazy(() => import('@/screens/LibraryScreen').then((module) => ({ default: module.LibraryScreen })));
+const PlaylistsScreen = lazy(() => import('@/screens/PlaylistsScreen').then((module) => ({ default: module.PlaylistsScreen })));
+const ProfileScreen = lazy(() => import('@/screens/ProfileScreen').then((module) => ({ default: module.ProfileScreen })));
+const SearchScreen = lazy(() => import('@/screens/SearchScreen').then((module) => ({ default: module.SearchScreen })));
 import type { AppScreen } from '@/types/music';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -47,7 +47,7 @@ const VyboraShell: React.FC = () => {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => setShowSplash(false), 1150);
+    const timer = setTimeout(() => setShowSplash(false), 350);
     return () => clearTimeout(timer);
   }, []);
 
@@ -235,12 +235,18 @@ const VyboraShell: React.FC = () => {
         </header>
 
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-6">
-          {screen === 'home' && <HomeScreen onNavigate={setScreen} />}
-          {screen === 'search' && <SearchScreen />}
-          {screen === 'library' && <LibraryScreen />}
-          {screen === 'playlists' && <PlaylistsScreen />}
-          {screen === 'profile' && <ProfileScreen />}
-          {screen === 'admin' && <AdminScreen />}
+          <Suspense
+            fallback={
+              <div className="min-h-[45vh] animate-pulse rounded-2xl bg-white/[0.025]" aria-label="Loading screen" />
+            }
+          >
+            {screen === 'home' && <HomeScreen onNavigate={setScreen} />}
+            {screen === 'search' && <SearchScreen />}
+            {screen === 'library' && <LibraryScreen />}
+            {screen === 'playlists' && <PlaylistsScreen />}
+            {screen === 'profile' && <ProfileScreen />}
+            {screen === 'admin' && <AdminScreen />}
+          </Suspense>
         </div>
       </main>
 
@@ -268,7 +274,11 @@ const VyboraShell: React.FC = () => {
       </nav>
 
       {/* Full Screen Player Modal */}
-      <FullPlayerModal open={fullPlayerOpen} onClose={() => setFullPlayerOpen(false)} />
+      {fullPlayerOpen && (
+        <Suspense fallback={null}>
+          <FullPlayerModal open={fullPlayerOpen} onClose={() => setFullPlayerOpen(false)} />
+        </Suspense>
+      )}
 
       {/* Live Catalogue Sync Toast */}
       {liveNotice && (
