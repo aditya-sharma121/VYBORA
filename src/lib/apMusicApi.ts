@@ -223,7 +223,7 @@ export async function getServerStatus(
   const res = await fetchWithTimeoutRetry(
     `${normalized}/api/status`,
     { method: 'GET', cache: 'no-store' },
-    { timeoutMs: 6000, retries: 1, fetchImpl }
+    { timeoutMs: 20000, retries: 1, fetchImpl }
   );
 
   if (!res.ok) {
@@ -255,7 +255,7 @@ export async function fetchServerSongs(
   const res = await fetchWithTimeoutRetry(
     endpoint,
     { method: 'GET', cache: 'no-store' },
-    { timeoutMs: 10000, retries: 1, fetchImpl: options.fetchImpl }
+    { timeoutMs: 30000, retries: 1, fetchImpl: options.fetchImpl }
   );
 
   if (!res.ok) {
@@ -282,7 +282,7 @@ export async function searchServerSongs(
   const res = await fetchWithTimeoutRetry(
     endpoint,
     { method: 'GET', cache: 'no-store' },
-    { timeoutMs: 8000, retries: 1, fetchImpl }
+    { timeoutMs: 20000, retries: 1, fetchImpl }
   );
 
   if (!res.ok) {

@@ -69,6 +69,11 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const prevTotalRef = useRef<number | null>(null);
   const prevStatusRef = useRef<ServerConnectionStatus>(connectionStatus);
+  const connectionStatusRef = useRef<ServerConnectionStatus>(connectionStatus);
+
+  useEffect(() => {
+    connectionStatusRef.current = connectionStatus;
+  }, [connectionStatus]);
 
   const testConnection = useCallback(
     async (urlOverride?: string) => {
@@ -174,17 +179,17 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, []);
 
-  // Initial check & automatic reconnect + AP Auto Music Sync discovery polling
+  // Check once on mount/server change, then poll at a restrained interval.
+  // Avoid restarting the timer on every connection-status state transition.
   useEffect(() => {
     if (!serverUrl) return;
     void testConnection(serverUrl);
 
-    const pollMs = connectionStatus === 'offline' ? 5000 : 10000;
     const interval = setInterval(() => {
-      if (autoSyncEnabled || connectionStatus === 'offline') {
+      if (autoSyncEnabled || connectionStatusRef.current === 'offline') {
         void testConnection(serverUrl);
       }
-    }, pollMs);
+    }, 60000);
 
     const onOnline = () => void testConnection(serverUrl);
     window.addEventListener('online', onOnline);
@@ -193,7 +198,7 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       clearInterval(interval);
       window.removeEventListener('online', onOnline);
     };
-  }, [autoSyncEnabled, connectionStatus, serverUrl, testConnection]);
+  }, [autoSyncEnabled, serverUrl, testConnection]);
 
   return (
     <ServerContext.Provider
