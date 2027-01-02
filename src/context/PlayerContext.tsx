@@ -71,7 +71,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const getAudio = useCallback((): HTMLAudioElement => {
     if (!audioRef.current) {
       const audio = new Audio();
-      audio.preload = 'metadata';
+      audio.preload = 'none';
       audio.volume = volume;
       audioRef.current = audio;
     }
@@ -158,7 +158,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       try {
         audio.src = url;
         audio.volume = stateRef.current.isMuted ? 0 : stateRef.current.volume;
-        audio.load();
+        // play() starts the request directly; avoid a separate load() round trip on slow mobile networks.
         await audio.play();
         setIsPlaying(true);
         updateMediaSession(song, true, 0, song.duration_seconds || 0);
