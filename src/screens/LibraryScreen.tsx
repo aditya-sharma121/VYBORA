@@ -1,39 +1,82 @@
 import React, { useState } from 'react';
-import { Clock, Disc3, Heart, Music2, Users } from 'lucide-react';
+import { Clock, Disc3, Flame, Heart, History, Music2, RefreshCw, Users } from 'lucide-react';
 import { SongRow } from '@/components/SongRow';
 import { useLibrary } from '@/context/LibraryContext';
 import { usePlayer } from '@/context/PlayerContext';
+import { useServer } from '@/context/ServerContext';
 
-type LibraryTab = 'songs' | 'favorites' | 'recent' | 'albums' | 'artists';
+type LibraryTab = 'songs' | 'favorites' | 'recent' | 'most-played' | 'history' | 'albums' | 'artists';
 
 export const LibraryScreen: React.FC = () => {
-  const { songs, albums, artists, favoriteIds, recentlyPlayed } = useLibrary();
+  const {
+    songs,
+    albums,
+    artists,
+    favoriteIds,
+    recentlyPlayed,
+    playHistory,
+    mostPlayedSongs,
+    isLoading,
+    error,
+    refreshLibrary,
+  } = useLibrary();
   const { playSong } = usePlayer();
+  const { isConfigured: isApConfigured, connectionStatus } = useServer();
   const [tab, setTab] = useState<LibraryTab>('songs');
 
   const favSongs = songs.filter((s) => favoriteIds.includes(s.id));
   const recentSongs = recentlyPlayed
     .map((entry) => songs.find((s) => s.id === entry.song_id))
     .filter((s): s is NonNullable<typeof s> => Boolean(s));
+  const historySongs = playHistory
+    .map((entry) => ({
+      entry,
+      song: songs.find((s) => s.id === entry.song_id),
+    }))
+    .filter((item): item is { entry: (typeof playHistory)[number]; song: NonNullable<typeof item.song> } =>
+      Boolean(item.song)
+    );
 
   const tabs: Array<{ id: LibraryTab; label: string; icon: React.ReactNode; count: number }> = [
     { id: 'songs', label: 'All Songs', icon: <Music2 className="h-3.5 w-3.5" />, count: songs.length },
     { id: 'favorites', label: 'Favorites', icon: <Heart className="h-3.5 w-3.5" />, count: favSongs.length },
     { id: 'recent', label: 'Recently Played', icon: <Clock className="h-3.5 w-3.5" />, count: recentSongs.length },
+    { id: 'most-played', label: 'Most Played', icon: <Flame className="h-3.5 w-3.5" />, count: mostPlayedSongs.length },
+    { id: 'history', label: 'Play History', icon: <History className="h-3.5 w-3.5" />, count: historySongs.length },
     { id: 'albums', label: 'Albums', icon: <Disc3 className="h-3.5 w-3.5" />, count: albums.length },
     { id: 'artists', label: 'Artists', icon: <Users className="h-3.5 w-3.5" />, count: artists.length },
   ];
 
   return (
     <div className="space-y-6 animate-vyb-fade pb-6">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-white" style={{ fontFamily: 'var(--font-display)' }}>
-          Music Library
-        </h1>
-        <p className="mt-1 text-sm text-zinc-400">
-          Your shared licensed catalogue, favorites, and listening history.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-white" style={{ fontFamily: 'var(--font-display)' }}>
+            Music Library
+          </h1>
+          <p className="mt-1 text-sm text-zinc-400">
+            {isApConfigured
+              ? `Synced from AP Music Server (${connectionStatus}) • Local favorites & history preserved.`
+              : 'Your shared licensed catalogue, favorites, and listening history.'}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void refreshLibrary()}
+          disabled={isLoading}
+          className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#0b0b12] px-4 py-2 text-xs font-semibold text-zinc-200 hover:border-violet-500/40 transition disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+          Refresh Library
+        </button>
       </div>
+
+      {error && (
+        <div className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-200">
+          {error}
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {tabs.map((item) => (
@@ -56,9 +99,17 @@ export const LibraryScreen: React.FC = () => {
 
       {tab === 'songs' && (
         <div className="rounded-2xl border border-white/8 bg-[#0b0b12] p-2">
-          {songs.map((song, idx) => (
-            <SongRow key={song.id} song={song} index={idx} queueContext={songs} />
-          ))}
+          {songs.length === 0 ? (
+            <div className="py-12 text-center text-sm text-zinc-400">
+              {isApConfigured
+                ? 'No songs returned by AP Music Server yet. Add audio files to /sdcard/Download or upload via Admin.'
+                : 'No tracks in library yet.'}
+            </div>
+          ) : (
+            songs.map((song, idx) => (
+              <SongRow key={song.id} song={song} index={idx} queueContext={songs} />
+            ))
+          )}
         </div>
       )}
 
@@ -85,6 +136,39 @@ export const LibraryScreen: React.FC = () => {
           ) : (
             recentSongs.map((song, idx) => (
               <SongRow key={song.id} song={song} index={idx} queueContext={recentSongs} />
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === 'most-played' && (
+        <div className="rounded-2xl border border-white/8 bg-[#0b0b12] p-2">
+          {mostPlayedSongs.length === 0 ? (
+            <div className="py-12 text-center text-sm text-zinc-400">
+              Play songs to track your most played tracks.
+            </div>
+          ) : (
+            mostPlayedSongs.map((song, idx) => (
+              <SongRow key={song.id} song={song} index={idx} queueContext={mostPlayedSongs} />
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === 'history' && (
+        <div className="rounded-2xl border border-white/8 bg-[#0b0b12] p-2">
+          {historySongs.length === 0 ? (
+            <div className="py-12 text-center text-sm text-zinc-400">
+              Your play history will be recorded as you stream songs.
+            </div>
+          ) : (
+            historySongs.map(({ entry, song }, idx) => (
+              <SongRow
+                key={`${entry.song_id}-${entry.played_at}-${idx}`}
+                song={song}
+                index={idx}
+                queueContext={recentSongs}
+              />
             ))
           )}
         </div>
@@ -131,7 +215,9 @@ export const LibraryScreen: React.FC = () => {
                 />
               )}
               <p className="mt-3 text-sm font-semibold text-white">{artist.name}</p>
-              <p className="mt-1 text-xs text-zinc-400 line-clamp-2">{artist.bio}</p>
+              {artist.bio && (
+                <p className="mt-1 text-xs text-zinc-400 line-clamp-2">{artist.bio}</p>
+              )}
             </div>
           ))}
         </div>

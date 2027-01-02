@@ -6,6 +6,7 @@ import {
   ListMusic,
   RefreshCw,
   Search,
+  Server,
   Shield,
   Sparkles,
   User,
@@ -19,6 +20,7 @@ import { VyboraLogo } from '@/components/VyboraLogo';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { LibraryProvider, useLibrary } from '@/context/LibraryContext';
 import { PlayerProvider, usePlayer } from '@/context/PlayerContext';
+import { ServerProvider, useServer } from '@/context/ServerContext';
 import { UpdateProvider, useAppUpdate } from '@/context/UpdateContext';
 import { AdminScreen } from '@/screens/AdminScreen';
 import { HomeScreen } from '@/screens/HomeScreen';
@@ -37,6 +39,7 @@ const VyboraShell: React.FC = () => {
   const { user, isAuthenticated, isLoading } = useAuth();
   const { liveNotice, clearLiveNotice } = useLibrary();
   const { currentSong, isPlaying } = usePlayer();
+  const { connectionStatus: apStatus, isConfigured: isApConfigured } = useServer();
   const { updateAvailable, isUpdating, dismissed, applyUpdate, dismissBanner } = useAppUpdate();
   const [showSplash, setShowSplash] = useState(true);
   const [screen, setScreen] = useState<AppScreen>('home');
@@ -136,6 +139,47 @@ const VyboraShell: React.FC = () => {
           </button>
         )}
 
+        <button
+          type="button"
+          onClick={() => setScreen('profile')}
+          className="mb-3 flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-zinc-300 hover:border-violet-500/40 transition"
+        >
+          <span className="inline-flex items-center gap-2 truncate">
+            <Server className="h-3.5 w-3.5 text-violet-400 shrink-0" />
+            <span className="truncate">AP Music Server</span>
+          </span>
+          <span
+            className={`inline-flex items-center gap-1 text-[10px] font-semibold ${
+              !isApConfigured
+                ? 'text-zinc-500'
+                : apStatus === 'online'
+                ? 'text-emerald-400'
+                : apStatus === 'checking'
+                ? 'text-amber-300'
+                : 'text-red-300'
+            }`}
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                !isApConfigured
+                  ? 'bg-zinc-500'
+                  : apStatus === 'online'
+                  ? 'bg-emerald-400'
+                  : apStatus === 'checking'
+                  ? 'bg-amber-300'
+                  : 'bg-red-400'
+              }`}
+            />
+            {!isApConfigured
+              ? 'Setup'
+              : apStatus === 'online'
+              ? 'Online'
+              : apStatus === 'checking'
+              ? 'Checking'
+              : 'Offline'}
+          </span>
+        </button>
+
         <div className="rounded-2xl border border-white/8 bg-white/[0.02] p-3.5">
           <p className="text-xs font-semibold text-zinc-200 truncate">{user?.display_name}</p>
           <p className="text-[11px] text-zinc-500 truncate">{user?.email}</p>
@@ -152,6 +196,24 @@ const VyboraShell: React.FC = () => {
         <header className="sticky top-0 z-20 flex md:hidden items-center justify-between border-b border-white/8 vyb-glass px-4 py-3">
           <VyboraLogo size={30} showWordmark />
           <div className="flex items-center gap-2">
+            {isApConfigured && (
+              <button
+                type="button"
+                onClick={() => setScreen('profile')}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-semibold text-zinc-200"
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    apStatus === 'online'
+                      ? 'bg-emerald-400'
+                      : apStatus === 'checking'
+                      ? 'bg-amber-300'
+                      : 'bg-red-400'
+                  }`}
+                />
+                {apStatus === 'online' ? 'Server Online' : apStatus === 'checking' ? 'Checking' : 'Offline'}
+              </button>
+            )}
             {installPrompt && (
               <button
                 type="button"
@@ -266,13 +328,15 @@ const VyboraShell: React.FC = () => {
 export const App: React.FC = () => {
   return (
     <AuthProvider>
-      <LibraryProvider>
-        <PlayerProvider>
-          <UpdateProvider>
-            <VyboraShell />
-          </UpdateProvider>
-        </PlayerProvider>
-      </LibraryProvider>
+      <ServerProvider>
+        <LibraryProvider>
+          <PlayerProvider>
+            <UpdateProvider>
+              <VyboraShell />
+            </UpdateProvider>
+          </PlayerProvider>
+        </LibraryProvider>
+      </ServerProvider>
     </AuthProvider>
   );
 };

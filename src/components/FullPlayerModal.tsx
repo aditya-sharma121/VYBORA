@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useLibrary } from '@/context/LibraryContext';
 import { usePlayer } from '@/context/PlayerContext';
+import { formatFileSize } from '@/lib/apMusicApi';
 import { formatTime } from '@/lib/utils';
 
 interface FullPlayerModalProps {
@@ -30,6 +31,7 @@ export const FullPlayerModal: React.FC<FullPlayerModalProps> = ({ open, onClose 
     currentSong,
     queue,
     isPlaying,
+    isLoadingAudio,
     currentTime,
     duration,
     volume,
@@ -160,7 +162,9 @@ export const FullPlayerModal: React.FC<FullPlayerModalProps> = ({ open, onClose 
             />
             <div className="mt-1.5 flex justify-between text-xs tabular-nums text-zinc-400">
               <span>{formatTime(currentTime)}</span>
-              <span>{formatTime(duration)}</span>
+              <span>
+                -{formatTime(Math.max(0, duration - currentTime))} / {formatTime(duration)}
+              </span>
             </div>
           </div>
 
@@ -190,7 +194,13 @@ export const FullPlayerModal: React.FC<FullPlayerModalProps> = ({ open, onClose 
               aria-label={isPlaying ? 'Pause' : 'Play'}
               className="flex h-16 w-16 items-center justify-center rounded-full vyb-accent-gradient text-white shadow-[0_0_36px_var(--vyb-accent-glow)] hover:scale-105 active:scale-95 transition"
             >
-              {isPlaying ? <Pause className="h-7 w-7 fill-current" /> : <Play className="h-7 w-7 fill-current ml-1" />}
+              {isLoadingAudio ? (
+                <span className="h-6 w-6 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+              ) : isPlaying ? (
+                <Pause className="h-7 w-7 fill-current" />
+              ) : (
+                <Play className="h-7 w-7 fill-current ml-1" />
+              )}
             </button>
 
             <button
@@ -229,12 +239,22 @@ export const FullPlayerModal: React.FC<FullPlayerModalProps> = ({ open, onClose 
             />
           </div>
 
-          {/* License attribution badge */}
+          {/* Source & File / License Info */}
           <div className="mt-6 flex w-full items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-[11px] text-zinc-400">
             <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
             <span className="truncate">
-              <strong className="text-zinc-200">{currentSong.license_type}</strong> •{' '}
-              {currentSong.license_source}
+              {currentSong.source === 'ap-server' ? (
+                <>
+                  <strong className="text-zinc-200">AP Music Server</strong>
+                  {currentSong.file_name ? ` • ${currentSong.file_name}` : ''}
+                  {currentSong.file_size ? ` • ${formatFileSize(currentSong.file_size)}` : ''}
+                </>
+              ) : (
+                <>
+                  <strong className="text-zinc-200">{currentSong.license_type}</strong> •{' '}
+                  {currentSong.license_source}
+                </>
+              )}
             </span>
           </div>
         </div>

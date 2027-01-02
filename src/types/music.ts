@@ -2,6 +2,8 @@ export type UserRole = 'user' | 'admin';
 export type AudioQuality = 'standard' | 'high' | 'lossless';
 export type AccentTheme = 'violet' | 'amethyst' | 'midnight' | 'orchid';
 export type LicenseType = 'CC0' | 'CC-BY' | 'CC-BY-SA' | 'Royalty-Free' | 'Original' | 'Authorized';
+export type MusicSource = 'ap-server' | 'supabase' | 'seed' | 'local';
+export type ServerConnectionStatus = 'unconfigured' | 'checking' | 'online' | 'offline';
 export type RepeatMode = 'off' | 'all' | 'one';
 export type AppScreen =
   | 'home'
@@ -65,6 +67,13 @@ export interface Song {
   created_at: string;
   /** Optional local procedural audio preset id for built-in CC0 demo tracks */
   synth_preset?: string;
+  /** Origin of the track (ap-server, supabase, seed, local) */
+  source?: MusicSource;
+  /** Original file metadata when served by AP Music Server */
+  file_name?: string;
+  file_size?: number;
+  mime_type?: string;
+  bitrate?: number;
 }
 
 export interface Playlist {

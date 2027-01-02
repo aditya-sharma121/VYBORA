@@ -1,9 +1,10 @@
 import React from 'react';
-import { Disc3, Play, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { Disc3, Play, RefreshCw, Server, ShieldCheck, Sparkles, Users, WifiOff } from 'lucide-react';
 import { SongRow } from '@/components/SongRow';
 import { useAuth } from '@/context/AuthContext';
 import { useLibrary } from '@/context/LibraryContext';
 import { usePlayer } from '@/context/PlayerContext';
+import { useServer } from '@/context/ServerContext';
 import { getGreeting } from '@/lib/utils';
 import type { AppScreen } from '@/types/music';
 
@@ -13,8 +14,9 @@ interface HomeScreenProps {
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
   const { user } = useAuth();
-  const { songs, albums, artists, playlists, recentlyPlayed } = useLibrary();
+  const { songs, albums, artists, playlists, recentlyPlayed, refreshLibrary, isLoading } = useLibrary();
   const { playSong } = usePlayer();
+  const { isConfigured: isApConfigured, connectionStatus: apStatus, serverUrl, testConnection } = useServer();
 
   const recentSongs = recentlyPlayed
     .map((entry) => songs.find((s) => s.id === entry.song_id))
@@ -57,6 +59,37 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
           )}
         </div>
       </section>
+
+      {/* AP Music Server Connection Banner (when configured offline) */}
+      {isApConfigured && apStatus === 'offline' && (
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-xs text-red-100">
+          <div className="flex items-center gap-3">
+            <WifiOff className="h-5 w-5 text-red-400 shrink-0" />
+            <div>
+              <p className="font-semibold text-white">AP Music Server Offline</p>
+              <p className="text-red-200/80">
+                Unable to reach <code className="rounded bg-black/30 px-1">{serverUrl}</code>. Auto-reconnecting every 5s.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void testConnection().then((r) => { if (r.ok) void refreshLibrary(); })}
+              className="rounded-xl bg-white/10 px-3 py-2 font-semibold text-white hover:bg-white/20 transition"
+            >
+              Retry Now
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('profile')}
+              className="rounded-xl border border-white/15 px-3 py-2 font-semibold text-zinc-200 hover:bg-white/10 transition"
+            >
+              Server Settings
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Quick Access Playlists */}
       <section>
@@ -182,21 +215,51 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
         </div>
       </section>
 
-      {/* Recommended Licensed Tracks */}
+      {/* Recommended / Server Tracks */}
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold text-white" style={{ fontFamily: 'var(--font-display)' }}>
-            Recommended Licensed Tracks
+            {isApConfigured ? 'AP Music Server Tracks' : 'Recommended Licensed Tracks'}
           </h2>
-          <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400/90">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            100% CC0 / Licensed Audio
-          </span>
+          <div className="flex items-center gap-3">
+            {isApConfigured ? (
+              <button
+                type="button"
+                onClick={() => void refreshLibrary()}
+                disabled={isLoading}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-zinc-200 hover:bg-white/[0.08] transition"
+              >
+                <RefreshCw className={`h-3 w-3 ${isLoading ? 'animate-spin' : ''}`} />
+                Refresh
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400/90">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                100% CC0 / Licensed Audio
+              </span>
+            )}
+          </div>
         </div>
         <div className="rounded-2xl border border-white/8 bg-[#0b0b12] p-2">
-          {songs.map((song, idx) => (
-            <SongRow key={song.id} song={song} index={idx} queueContext={songs} />
-          ))}
+          {songs.length === 0 ? (
+            <div className="py-12 px-4 text-center space-y-2">
+              <Server className="mx-auto h-8 w-8 text-violet-400/70" />
+              <p className="text-sm font-semibold text-white">
+                {isApConfigured
+                  ? 'No songs found on AP Music Server yet'
+                  : 'No tracks available'}
+              </p>
+              <p className="text-xs text-zinc-400 max-w-md mx-auto">
+                {isApConfigured
+                  ? 'Audio files placed in /sdcard/Download are uploaded automatically by AP Auto Music Sync every 5 seconds, or you can refresh manually.'
+                  : 'Connect AP Music Server in Profile -> Server Settings or add tracks.'}
+              </p>
+            </div>
+          ) : (
+            songs.map((song, idx) => (
+              <SongRow key={song.id} song={song} index={idx} queueContext={songs} />
+            ))
+          )}
         </div>
       </section>
 

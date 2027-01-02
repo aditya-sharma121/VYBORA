@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Check, LogOut, Palette, Radio, RefreshCw, Shield, Sliders, User } from 'lucide-react';
+import { Check, LogOut, Palette, Radio, RefreshCw, Server, Shield, Sliders, User, Wifi, WifiOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useLibrary } from '@/context/LibraryContext';
+import { useServer } from '@/context/ServerContext';
 import { useAppUpdate } from '@/context/UpdateContext';
+import { isLocalhostUrl } from '@/lib/apMusicApi';
 import type { AccentTheme, AudioQuality } from '@/types/music';
 
 const THEMES: Array<{ id: AccentTheme; label: string; swatch: string }> = [
@@ -14,7 +16,20 @@ const THEMES: Array<{ id: AccentTheme; label: string; swatch: string }> = [
 
 export const ProfileScreen: React.FC = () => {
   const { user, mode, updateProfile, signOut } = useAuth();
-  const { realtimeStatus } = useLibrary();
+  const { realtimeStatus, refreshLibrary } = useLibrary();
+  const {
+    serverUrl,
+    connectionStatus,
+    totalSongs,
+    latencyMs,
+    lastCheckedAt: serverCheckedAt,
+    lastError: serverError,
+    autoSyncEnabled,
+    setAutoSyncEnabled,
+    setServerUrl,
+    disconnectServer,
+    testConnection,
+  } = useServer();
   const {
     currentVersion,
     latestVersion,
@@ -27,6 +42,9 @@ export const ProfileScreen: React.FC = () => {
   const [displayName, setDisplayName] = useState(user?.display_name ?? '');
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [updateCheckMsg, setUpdateCheckMsg] = useState<string | null>(null);
+  const [serverInput, setServerInput] = useState(serverUrl);
+  const [testingServer, setTestingServer] = useState(false);
+  const [serverMsg, setServerMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   if (!user) return null;
 
@@ -49,6 +67,171 @@ export const ProfileScreen: React.FC = () => {
           Manage your account, audio preferences, and AMOLED accent theme.
         </p>
       </div>
+
+      {/* AP Music Server Settings */}
+      <section className="rounded-3xl border border-violet-500/25 bg-[#0b0b12] p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-white font-semibold text-sm">
+            <Server className="h-4 w-4 text-violet-400" />
+            AP Music Server Settings
+          </div>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+              connectionStatus === 'online'
+                ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                : connectionStatus === 'checking'
+                ? 'border-amber-500/30 bg-amber-500/15 text-amber-200'
+                : connectionStatus === 'offline'
+                ? 'border-red-500/30 bg-red-500/15 text-red-200'
+                : 'border-white/10 bg-white/[0.04] text-zinc-400'
+            }`}
+          >
+            {connectionStatus === 'online' ? (
+              <Wifi className="h-3 w-3" />
+            ) : (
+              <WifiOff className="h-3 w-3" />
+            )}
+            {connectionStatus === 'online'
+              ? `Online${latencyMs !== null ? ` • ${latencyMs}ms` : ''}`
+              : connectionStatus === 'checking'
+              ? 'Connecting...'
+              : connectionStatus === 'offline'
+              ? 'Offline'
+              : 'Not Configured'}
+          </span>
+        </div>
+
+        <p className="text-xs text-zinc-400 leading-relaxed">
+          Connect to your Termux AP Music Server. Use <code className="rounded bg-black/40 px-1 text-zinc-200">http://localhost:8080</code> only if the app and Termux server run on the same Android device; from another device, enter your tablet&apos;s local Wi-Fi IP (e.g. <code className="rounded bg-black/40 px-1 text-zinc-200">http://192.168.1.100:8080</code>).
+        </p>
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setTestingServer(true);
+            setServerMsg(null);
+            try {
+              const res = await setServerUrl(serverInput);
+              if (res.ok) {
+                setServerMsg({
+                  type: 'ok',
+                  text: res.status
+                    ? `Connected! Server reports ${res.status.totalSongs} songs.`
+                    : 'Server configuration cleared.',
+                });
+                if (res.status) await refreshLibrary();
+              } else {
+                setServerMsg({ type: 'err', text: res.error ?? 'Connection failed.' });
+              }
+            } finally {
+              setTestingServer(false);
+            }
+          }}
+          className="space-y-3"
+        >
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              type="text"
+              value={serverInput}
+              onChange={(e) => setServerInput(e.target.value)}
+              placeholder="http://192.168.1.100:8080"
+              className="flex-1 rounded-xl border border-white/10 bg-black/40 px-4 py-2.5 text-sm text-white placeholder-zinc-600 outline-none focus:border-violet-500"
+            />
+            <button
+              type="submit"
+              disabled={testingServer}
+              className="rounded-xl bg-violet-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-violet-500 disabled:opacity-50 transition"
+            >
+              {testingServer ? 'Testing...' : 'Save & Test Connection'}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setServerInput('http://localhost:8080')}
+              className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-300 hover:bg-white/[0.08] transition"
+            >
+              Same device (localhost:8080)
+            </button>
+            {serverUrl && (
+              <>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setTestingServer(true);
+                    const res = await testConnection();
+                    setTestingServer(false);
+                    setServerMsg(
+                      res.ok
+                        ? {
+                            type: 'ok',
+                            text: `Online • ${res.status?.totalSongs ?? 0} songs (${res.status?.latencyMs ?? 0}ms)`,
+                          }
+                        : { type: 'err', text: res.error ?? 'Connection failed.' }
+                    );
+                    if (res.ok) await refreshLibrary();
+                  }}
+                  className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-300 hover:bg-white/[0.08] transition"
+                >
+                  Test Connection
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    disconnectServer();
+                    setServerInput('');
+                    setServerMsg(null);
+                  }}
+                  className="rounded-lg border border-red-500/25 bg-red-500/10 px-2.5 py-1 text-red-200 hover:bg-red-500/20 transition"
+                >
+                  Disconnect
+                </button>
+              </>
+            )}
+          </div>
+        </form>
+
+        {serverInput && isLocalhostUrl(serverInput) && (
+          <p className="text-[11px] text-amber-300/90">
+            Note: <code>localhost</code> only works when VYBORA and Termux run on the same Android device.
+          </p>
+        )}
+
+        {serverMsg && (
+          <p className={`text-xs ${serverMsg.type === 'ok' ? 'text-emerald-400' : 'text-red-300'}`}>
+            {serverMsg.text}
+          </p>
+        )}
+
+        {!serverMsg && serverError && connectionStatus === 'offline' && (
+          <p className="text-xs text-red-300">{serverError}</p>
+        )}
+
+        {serverUrl && (
+          <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-400">
+            <div>
+              <span>
+                Library count: <strong className="text-zinc-200">{totalSongs ?? '—'}</strong>
+              </span>
+              {serverCheckedAt && (
+                <span className="ml-3 text-[11px] text-zinc-500">
+                  Checked {new Date(serverCheckedAt).toLocaleTimeString()}
+                </span>
+              )}
+            </div>
+            <label className="flex items-center gap-2 text-zinc-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoSyncEnabled}
+                onChange={(e) => setAutoSyncEnabled(e.target.checked)}
+                className="h-4 w-4 accent-violet-600"
+              />
+              Auto-sync Downloads uploads (10s)
+            </label>
+          </div>
+        )}
+      </section>
 
       {/* Account Card */}
       <section className="rounded-3xl border border-white/8 bg-[#0b0b12] p-6 space-y-5">

@@ -72,7 +72,6 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!audioRef.current) {
       const audio = new Audio();
       audio.preload = 'metadata';
-      audio.crossOrigin = 'anonymous';
       audio.volume = volume;
       audioRef.current = audio;
     }
@@ -375,8 +374,14 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       }
     };
-    const onPlay = () => setIsPlaying(true);
+    const onPlay = () => {
+      setIsPlaying(true);
+      setIsLoadingAudio(false);
+    };
     const onPause = () => setIsPlaying(false);
+    const onWaiting = () => setIsLoadingAudio(true);
+    const onCanPlay = () => setIsLoadingAudio(false);
+    const onStalled = () => setIsLoadingAudio(true);
     const onEnded = () => {
       if (stateRef.current.repeat === 'one') {
         audio.currentTime = 0;
@@ -388,13 +393,17 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const onError = () => {
       setIsPlaying(false);
       setIsLoadingAudio(false);
-      setError('Audio stream failed to load. Ensure the file is a valid playable audio format.');
+      setError('Audio stream failed to load. Check AP Music Server connection or audio format.');
     };
 
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('loadedmetadata', onLoadedMetadata);
     audio.addEventListener('play', onPlay);
     audio.addEventListener('pause', onPause);
+    audio.addEventListener('waiting', onWaiting);
+    audio.addEventListener('canplay', onCanPlay);
+    audio.addEventListener('playing', onCanPlay);
+    audio.addEventListener('stalled', onStalled);
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('error', onError);
 
@@ -403,6 +412,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       audio.removeEventListener('loadedmetadata', onLoadedMetadata);
       audio.removeEventListener('play', onPlay);
       audio.removeEventListener('pause', onPause);
+      audio.removeEventListener('waiting', onWaiting);
+      audio.removeEventListener('canplay', onCanPlay);
+      audio.removeEventListener('playing', onCanPlay);
+      audio.removeEventListener('stalled', onStalled);
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
     };

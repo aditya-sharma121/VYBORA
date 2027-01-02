@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { useServer } from '@/context/ServerContext';
 import { SEED_ALBUMS, SEED_ARTISTS, SEED_PLAYLISTS, SEED_SONGS } from '@/data/seedCatalogue';
+import { fetchServerSongs, uploadToApServer } from '@/lib/apMusicApi';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { createId, generateGradientArtwork } from '@/lib/utils';
 import { sanitizeFilename, validateAudioFile, validateImageFile } from '@/lib/validation';
@@ -20,6 +22,8 @@ interface LibraryContextValue {
   playlists: Playlist[];
   favoriteIds: string[];
   recentlyPlayed: RecentlyPlayedEntry[];
+  playHistory: RecentlyPlayedEntry[];
+  mostPlayedSongs: Song[];
   isLoading: boolean;
   error: string | null;
   realtimeStatus: 'connected' | 'connecting' | 'local-preview';
@@ -49,6 +53,8 @@ const STORAGE_KEYS = {
   playlists: 'vybora_playlists_v1',
   favorites: 'vybora_favorites_v1',
   recent: 'vybora_recent_v1',
+  history: 'vybora_play_history_v1',
+  playCounts: 'vybora_play_counts_v1',
   customSongs: 'vybora_custom_songs_v1',
 };
 
@@ -63,22 +69,75 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+function deriveArtistsFromSongs(songs: Song[]): Artist[] {
+  const seen = new Map<string, Artist>();
+  for (const song of songs) {
+    if (!seen.has(song.artist_id)) {
+      seen.set(song.artist_id, {
+        id: song.artist_id,
+        name: song.artist_name,
+        bio: '',
+        avatar_url: song.artwork_url,
+        created_at: song.created_at,
+      });
+    }
+  }
+  return Array.from(seen.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function deriveAlbumsFromSongs(songs: Song[]): Album[] {
+  const seen = new Map<string, Album>();
+  for (const song of songs) {
+    const key = song.album_id ?? `album-${song.album_title}`;
+    if (!seen.has(key)) {
+      seen.set(key, {
+        id: key,
+        title: song.album_title,
+        artist_id: song.artist_id,
+        artist_name: song.artist_name,
+        artwork_url: song.artwork_url,
+        release_year: null,
+        genre: song.genre,
+        created_at: song.created_at,
+      });
+    }
+  }
+  return Array.from(seen.values());
+}
+
 export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, isAuthenticated } = useAuth();
-  const [songs, setSongs] = useState<Song[]>(SEED_SONGS);
-  const [artists, setArtists] = useState<Artist[]>(SEED_ARTISTS);
-  const [albums, setAlbums] = useState<Album[]>(SEED_ALBUMS);
+  const {
+    serverUrl,
+    isConfigured: isApServerConfigured,
+    connectionStatus: apConnectionStatus,
+    syncVersion,
+  } = useServer();
+  const [songs, setSongs] = useState<Song[]>(() => (isApServerConfigured ? [] : SEED_SONGS));
+  const [artists, setArtists] = useState<Artist[]>(() => (isApServerConfigured ? [] : SEED_ARTISTS));
+  const [albums, setAlbums] = useState<Album[]>(() => (isApServerConfigured ? [] : SEED_ALBUMS));
   const [playlists, setPlaylists] = useState<Playlist[]>(() =>
-    readJson<Playlist[]>(STORAGE_KEYS.playlists, SEED_PLAYLISTS)
+    readJson<Playlist[]>(STORAGE_KEYS.playlists, isApServerConfigured ? [] : SEED_PLAYLISTS)
   );
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
-    readJson<string[]>(STORAGE_KEYS.favorites, ['song-violet-drift'])
+    readJson<string[]>(STORAGE_KEYS.favorites, isApServerConfigured ? [] : ['song-violet-drift'])
   );
   const [recentlyPlayed, setRecentlyPlayed] = useState<RecentlyPlayedEntry[]>(() =>
-    readJson<RecentlyPlayedEntry[]>(STORAGE_KEYS.recent, [
-      { song_id: 'song-midnight-pulse', played_at: new Date(Date.now() - 1000 * 60 * 18).toISOString() },
-      { song_id: 'song-violet-drift', played_at: new Date(Date.now() - 1000 * 60 * 48).toISOString() },
-    ])
+    readJson<RecentlyPlayedEntry[]>(
+      STORAGE_KEYS.recent,
+      isApServerConfigured
+        ? []
+        : [
+            { song_id: 'song-midnight-pulse', played_at: new Date(Date.now() - 1000 * 60 * 18).toISOString() },
+            { song_id: 'song-violet-drift', played_at: new Date(Date.now() - 1000 * 60 * 48).toISOString() },
+          ]
+    )
+  );
+  const [playHistory, setPlayHistory] = useState<RecentlyPlayedEntry[]>(() =>
+    readJson<RecentlyPlayedEntry[]>(STORAGE_KEYS.history, [])
+  );
+  const [playCounts, setPlayCounts] = useState<Record<string, number>>(() =>
+    readJson<Record<string, number>>(STORAGE_KEYS.playCounts, {})
   );
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,6 +168,37 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const refreshLibrary = useCallback(async (options?: { silent?: boolean }) => {
+    if (isApServerConfigured && serverUrl) {
+      if (!options?.silent) {
+        setIsLoading(true);
+      }
+      setError(null);
+      try {
+        const fetchedSongs = await fetchServerSongs(serverUrl);
+        const counts = readJson<Record<string, number>>(STORAGE_KEYS.playCounts, {});
+        const enriched = fetchedSongs.map((s) => ({
+          ...s,
+          play_count: counts[s.id] ?? s.play_count ?? 0,
+        }));
+        setSongs(enriched);
+        setArtists(deriveArtistsFromSongs(enriched));
+        setAlbums(deriveAlbumsFromSongs(enriched));
+        setPlaylists(readJson<Playlist[]>(STORAGE_KEYS.playlists, []));
+        setFavoriteIds(readJson<string[]>(STORAGE_KEYS.favorites, []));
+        setRecentlyPlayed(readJson<RecentlyPlayedEntry[]>(STORAGE_KEYS.recent, []));
+        setRealtimeStatus('connected');
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to reach AP Music Server. Check Wi-Fi or Server Settings.'
+        );
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
     if (!isSupabaseConfigured || !supabase || !isAuthenticated || !user) {
       const customSongs = readJson<Song[]>(STORAGE_KEYS.customSongs, []);
       setSongs([...customSongs, ...SEED_SONGS]);
@@ -233,16 +323,25 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } finally {
       setIsLoading(false);
     }
-  }, [isAuthenticated, user]);
+  }, [isApServerConfigured, isAuthenticated, serverUrl, user]);
 
   useEffect(() => {
     void refreshLibrary();
   }, [refreshLibrary]);
 
+  // Refresh automatically when AP Auto Music Sync or reconnect changes server library
+  useEffect(() => {
+    if (!isApServerConfigured || syncVersion === 0) return;
+    void refreshLibrary({ silent: true });
+    if (apConnectionStatus === 'online') {
+      showLiveNotice('Music library synced from AP Music Server');
+    }
+  }, [apConnectionStatus, isApServerConfigured, refreshLibrary, showLiveNotice, syncVersion]);
+
   // Supabase Realtime: automatically sync new songs, albums, artists, and shared playlists across all devices
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase || !isAuthenticated || !user) {
-      setRealtimeStatus('local-preview');
+    if (isApServerConfigured || !isSupabaseConfigured || !supabase || !isAuthenticated || !user) {
+      if (!isApServerConfigured) setRealtimeStatus('local-preview');
       return;
     }
 
@@ -300,7 +399,7 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const next = exists ? favoriteIds.filter((id) => id !== songId) : [songId, ...favoriteIds];
       setFavoriteIds(next);
 
-      if (isSupabaseConfigured && supabase && user && !songId.startsWith('song-')) {
+      if (isSupabaseConfigured && supabase && user && !songId.startsWith('song-') && !songId.startsWith('ap-')) {
         if (exists) {
           await supabase.from('favorites').delete().eq('user_id', user.id).eq('song_id', songId);
         } else {
@@ -317,21 +416,28 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     async (songId: string) => {
       const entry: RecentlyPlayedEntry = { song_id: songId, played_at: new Date().toISOString() };
       const next = [entry, ...recentlyPlayed.filter((r) => r.song_id !== songId)].slice(0, 25);
+      const nextHistory = [entry, ...playHistory].slice(0, 100);
+      const nextCounts = { ...playCounts, [songId]: (playCounts[songId] ?? 0) + 1 };
+
       setRecentlyPlayed(next);
+      setPlayHistory(nextHistory);
+      setPlayCounts(nextCounts);
       setSongs((prev) =>
-        prev.map((s) => (s.id === songId ? { ...s, play_count: s.play_count + 1 } : s))
+        prev.map((s) => (s.id === songId ? { ...s, play_count: nextCounts[songId] } : s))
       );
 
-      if (isSupabaseConfigured && supabase && user && !songId.startsWith('song-')) {
+      persistLocal(STORAGE_KEYS.recent, next);
+      persistLocal(STORAGE_KEYS.history, nextHistory);
+      persistLocal(STORAGE_KEYS.playCounts, nextCounts);
+
+      if (isSupabaseConfigured && supabase && user && !songId.startsWith('song-') && !songId.startsWith('ap-')) {
         await Promise.all([
           supabase.from('recently_played').insert({ user_id: user.id, song_id: songId }),
           supabase.rpc('increment_play_count', { target_song_id: songId }),
         ]);
-      } else {
-        persistLocal(STORAGE_KEYS.recent, next);
       }
     },
-    [persistLocal, recentlyPlayed, user]
+    [persistLocal, playCounts, playHistory, recentlyPlayed, user]
   );
 
   const createPlaylist = useCallback(
@@ -449,7 +555,7 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!target) return { error: 'Playlist not found.' };
       if (target.song_ids.includes(songId)) return { error: null };
 
-      if (isSupabaseConfigured && supabase && user && !playlistId.startsWith('pl-') && !songId.startsWith('song-')) {
+      if (isSupabaseConfigured && supabase && user && !playlistId.startsWith('pl-') && !songId.startsWith('song-') && !songId.startsWith('ap-')) {
         const { error: insErr } = await supabase.from('playlist_songs').insert({
           playlist_id: playlistId,
           song_id: songId,
@@ -473,7 +579,7 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const removeSongFromPlaylist = useCallback(
     async (playlistId: string, songId: string) => {
-      if (isSupabaseConfigured && supabase && user && !playlistId.startsWith('pl-') && !songId.startsWith('song-')) {
+      if (isSupabaseConfigured && supabase && user && !playlistId.startsWith('pl-') && !songId.startsWith('song-') && !songId.startsWith('ap-')) {
         const { error: delErr } = await supabase
           .from('playlist_songs')
           .delete()
@@ -500,6 +606,22 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const uploadTrack = useCallback(
     async (input: UploadTrackInput) => {
+      if (isApServerConfigured && serverUrl) {
+        if (!input.audio_file) {
+          return { song: null, error: 'Select an audio file to upload to AP Music Server.' };
+        }
+        try {
+          const result = await uploadToApServer(serverUrl, input.audio_file);
+          await refreshLibrary({ silent: true });
+          return { song: result.song, error: null };
+        } catch (err) {
+          return {
+            song: null,
+            error: err instanceof Error ? err.message : 'AP Music Server upload failed.',
+          };
+        }
+      }
+
       if (user?.role !== 'admin') {
         return { song: null, error: 'Only admins can upload tracks to the catalogue.' };
       }
@@ -652,7 +774,7 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setSongs((prev) => [newSong, ...prev]);
       return { song: newSong, error: null };
     },
-    [user]
+    [isApServerConfigured, refreshLibrary, serverUrl, user]
   );
 
   const updateSong = useCallback(
@@ -718,6 +840,14 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [albums, artists, playlists, songs]
   );
 
+  const mostPlayedSongs = useMemo(
+    () =>
+      [...songs]
+        .filter((s) => (playCounts[s.id] ?? s.play_count) > 0)
+        .sort((a, b) => (playCounts[b.id] ?? b.play_count) - (playCounts[a.id] ?? a.play_count)),
+    [playCounts, songs]
+  );
+
   const value = useMemo<LibraryContextValue>(
     () => ({
       songs,
@@ -726,6 +856,8 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       playlists,
       favoriteIds,
       recentlyPlayed,
+      playHistory,
+      mostPlayedSongs,
       isLoading,
       error,
       realtimeStatus,
@@ -752,6 +884,8 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       playlists,
       favoriteIds,
       recentlyPlayed,
+      playHistory,
+      mostPlayedSongs,
       isLoading,
       error,
       realtimeStatus,

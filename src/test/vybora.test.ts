@@ -14,6 +14,17 @@ import {
   isNewerVersionAvailable,
   fetchRemoteVersion,
 } from '@/lib/appUpdater';
+import {
+  fetchServerSongs,
+  getServerStatus,
+  getServerStreamUrl,
+  isLocalhostUrl,
+  isValidServerUrl,
+  mapApSongToVyboraSong,
+  normalizeServerUrl,
+  searchServerSongs,
+  validateApUploadFile,
+} from '@/lib/apMusicApi';
 
 describe('VYBORA utility functions', () => {
   it('formats track durations accurately', () => {
@@ -104,5 +115,90 @@ describe('VYBORA automatic updater', () => {
 
     const manifest = await fetchRemoteVersion(mockFetch as typeof fetch, 'https://vybora.vercel.app');
     expect(manifest?.version).toBe('20270101120500-def5678');
+  });
+});
+
+describe('AP Music Server integration', () => {
+  it('normalizes and validates configurable server URLs', () => {
+    expect(normalizeServerUrl('http://192.168.1.100:8080/')).toBe('http://192.168.1.100:8080');
+    expect(normalizeServerUrl('192.168.1.100:8080')).toBe('http://192.168.1.100:8080');
+    expect(isValidServerUrl('http://localhost:8080')).toBe(true);
+    expect(isValidServerUrl('ftp://bad-host')).toBe(false);
+    expect(isLocalhostUrl('http://localhost:8080')).toBe(true);
+    expect(isLocalhostUrl('http://192.168.1.100:8080')).toBe(false);
+  });
+
+  it('maps AP Music Server songs without fabricating fake metadata', () => {
+    const mapped = mapApSongToVyboraSong(
+      {
+        id: 42,
+        title: 'Midnight Groove',
+        artist: 'Unknown Artist',
+        album: 'Unknown Album',
+        duration: 215,
+        filename: 'midnight.mp3',
+        size: 5242880,
+      },
+      'http://192.168.1.100:8080'
+    );
+
+    expect(mapped.id).toBe('ap-42');
+    expect(mapped.title).toBe('Midnight Groove');
+    expect(mapped.artist_name).toBe('Unknown Artist');
+    expect(mapped.album_title).toBe('Unknown Album');
+    expect(mapped.duration_seconds).toBe(215);
+    expect(mapped.audio_url).toBe('http://192.168.1.100:8080/api/stream/42');
+    expect(mapped.artwork_url).toBeNull();
+    expect(mapped.source).toBe('ap-server');
+  });
+
+  it('queries /api/status, /api/songs, and /api/songs?q=... accurately', async () => {
+    const mockFetch = async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/status')) {
+        return new Response(JSON.stringify({ status: 'online', totalSongs: 2 }), { status: 200 });
+      }
+      if (url.includes('/api/songs?q=')) {
+        return new Response(
+          JSON.stringify([{ id: 2, title: 'Sunset Beat', artist: 'A.P.', album: 'Demo' }]),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/api/songs')) {
+        return new Response(
+          JSON.stringify([
+            { id: 1, title: 'Track One' },
+            { id: 2, title: 'Sunset Beat', artist: 'A.P.', album: 'Demo' },
+          ]),
+          { status: 200 }
+        );
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const status = await getServerStatus('http://192.168.1.100:8080', mockFetch as typeof fetch);
+    expect(status.status).toBe('online');
+    expect(status.totalSongs).toBe(2);
+
+    const songs = await fetchServerSongs('http://192.168.1.100:8080', {
+      fetchImpl: mockFetch as typeof fetch,
+    });
+    expect(songs).toHaveLength(2);
+    expect(songs[0].audio_url).toBe(getServerStreamUrl('http://192.168.1.100:8080', 1));
+
+    const results = await searchServerSongs(
+      'http://192.168.1.100:8080',
+      'Sunset',
+      mockFetch as typeof fetch
+    );
+    expect(results).toHaveLength(1);
+    expect(results[0].title).toBe('Sunset Beat');
+  });
+
+  it('validates AP Music Server audio upload formats and 100 MB limit', () => {
+    const validOpus = new File(['abc'], 'voice.opus', { type: 'audio/opus' });
+    const badExe = new File(['abc'], 'malware.exe', { type: 'application/octet-stream' });
+    expect(validateApUploadFile(validOpus)).toBeNull();
+    expect(validateApUploadFile(badExe)).not.toBeNull();
   });
 });

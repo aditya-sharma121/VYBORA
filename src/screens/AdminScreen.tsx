@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { CheckCircle2, ShieldAlert, Trash2, UploadCloud } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useLibrary } from '@/context/LibraryContext';
+import { useServer } from '@/context/ServerContext';
+import { uploadToApServer } from '@/lib/apMusicApi';
 import { formatTime } from '@/lib/utils';
 import type { LicenseType } from '@/types/music';
 
@@ -16,7 +18,12 @@ const LICENSE_TYPES: LicenseType[] = [
 
 export const AdminScreen: React.FC = () => {
   const { user } = useAuth();
-  const { songs, uploadTrack, deleteSong } = useLibrary();
+  const { songs, uploadTrack, deleteSong, refreshLibrary } = useLibrary();
+  const { serverUrl, isConfigured: isApConfigured, connectionStatus } = useServer();
+
+  const [apFile, setApFile] = useState<File | null>(null);
+  const [apUploading, setApUploading] = useState(false);
+  const [apMessage, setApMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [title, setTitle] = useState('');
   const [artistName, setArtistName] = useState('');
@@ -88,6 +95,60 @@ export const AdminScreen: React.FC = () => {
           Upload CC0, royalty-free, Creative Commons, or original tracks you have rights to distribute.
         </p>
       </div>
+
+      {isApConfigured && (
+        <section className="rounded-3xl border border-violet-500/25 bg-[#0b0b12] p-6 space-y-4 max-w-3xl">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-white">Upload to AP Music Server (POST /api/upload)</h2>
+            <span className="text-xs text-zinc-400">Status: {connectionStatus}</span>
+          </div>
+          <p className="text-xs text-zinc-400">
+            AP Auto Music Sync already monitors <code className="rounded bg-black/40 px-1">/sdcard/Download</code> on your tablet every 5s. Use this optional uploader to send MP3, M4A, AAC, WAV, FLAC, OGG, or OPUS files (up to 100 MB) directly to <code className="rounded bg-black/40 px-1">{serverUrl}</code>.
+          </p>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <label className="flex-1 flex items-center justify-center rounded-xl border border-dashed border-white/15 bg-black/30 px-4 py-3 text-xs text-zinc-200 cursor-pointer hover:border-violet-500/50 transition">
+              <span>{apFile ? apFile.name : 'Choose audio file (max 100 MB)'}</span>
+              <input
+                type="file"
+                accept=".mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,audio/*"
+                onChange={(e) => setApFile(e.target.files?.[0] ?? null)}
+                className="hidden"
+              />
+            </label>
+            <button
+              type="button"
+              disabled={!apFile || apUploading || connectionStatus !== 'online'}
+              onClick={async () => {
+                if (!apFile) return;
+                setApUploading(true);
+                setApMessage(null);
+                try {
+                  await uploadToApServer(serverUrl, apFile);
+                  await refreshLibrary({ silent: true });
+                  setApMessage({ type: 'ok', text: `Uploaded "${apFile.name}" to AP Music Server.` });
+                  setApFile(null);
+                } catch (err) {
+                  setApMessage({
+                    type: 'err',
+                    text: err instanceof Error ? err.message : 'Upload failed.',
+                  });
+                } finally {
+                  setApUploading(false);
+                }
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-xs font-semibold text-white hover:bg-violet-500 disabled:opacity-50 transition"
+            >
+              <UploadCloud className="h-4 w-4" />
+              {apUploading ? 'Uploading...' : 'Upload File'}
+            </button>
+          </div>
+          {apMessage && (
+            <p className={`text-xs ${apMessage.type === 'ok' ? 'text-emerald-400' : 'text-red-300'}`}>
+              {apMessage.text}
+            </p>
+          )}
+        </section>
+      )}
 
       <form
         onSubmit={handleUpload}
