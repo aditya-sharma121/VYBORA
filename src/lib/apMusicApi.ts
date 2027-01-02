@@ -117,7 +117,6 @@ async function fetchWithTimeoutRetry(
         signal: controller.signal,
       });
       clearTimeout(timer);
-      signal?.removeEventListener('abort', abortFromCaller);
       if (response.status >= 500 && attempt < retries && !signal?.aborted) {
         continue;
       }
