@@ -100,13 +100,16 @@ export function formatFileSize(bytes?: number): string {
 async function fetchWithTimeoutRetry(
   url: string,
   init: RequestInit = {},
-  options: { timeoutMs?: number; retries?: number; fetchImpl?: typeof fetch } = {}
+  options: { timeoutMs?: number; retries?: number; fetchImpl?: typeof fetch; signal?: AbortSignal } = {}
 ): Promise<Response> {
-  const { timeoutMs = 8000, retries = 1, fetchImpl = fetch } = options;
+  const { timeoutMs = 8000, retries = 1, fetchImpl = fetch, signal } = options;
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     const controller = new AbortController();
+    const abortFromCaller = () => controller.abort();
+    if (signal?.aborted) controller.abort();
+    else signal?.addEventListener('abort', abortFromCaller, { once: true });
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetchImpl(url, {
@@ -114,13 +117,15 @@ async function fetchWithTimeoutRetry(
         signal: controller.signal,
       });
       clearTimeout(timer);
-      if (response.status >= 500 && attempt < retries) {
+      if (response.status >= 500 && attempt < retries && !signal?.aborted) {
         continue;
       }
       return response;
     } catch (err) {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', abortFromCaller);
       lastError = err;
+      if (signal?.aborted) throw err;
       if (attempt < retries) {
         await new Promise((resolve) => setTimeout(resolve, 350));
       }
@@ -269,7 +274,8 @@ export async function fetchServerSongs(
 export async function searchServerSongs(
   baseUrl: string,
   query: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal
 ): Promise<Song[]> {
   const normalized = normalizeServerUrl(baseUrl);
   if (!normalized) throw new Error('Invalid AP Music Server URL.');
@@ -282,7 +288,7 @@ export async function searchServerSongs(
   const res = await fetchWithTimeoutRetry(
     endpoint,
     { method: 'GET', cache: 'no-store' },
-    { timeoutMs: 8000, retries: 0, fetchImpl }
+    { timeoutMs: 8000, retries: 0, fetchImpl, signal }
   );
 
   if (!res.ok) {

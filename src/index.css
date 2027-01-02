@@ -140,3 +140,17 @@ input[type="range"].vyb-range::-moz-range-thumb {
 .vyb-accent-gradient {
   background: linear-gradient(135deg, var(--vyb-accent), var(--vyb-accent-deep));
 }
+
+
+/* Respect system accessibility preferences and avoid costly motion on devices
+   where animation is not essential to the listening experience. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
