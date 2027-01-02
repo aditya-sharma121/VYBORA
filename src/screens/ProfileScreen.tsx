@@ -102,7 +102,7 @@ export const ProfileScreen: React.FC = () => {
         </div>
 
         <p className="text-xs text-zinc-400 leading-relaxed">
-          Connect to your Termux AP Music Server. Use <code className="rounded bg-black/40 px-1 text-zinc-200">http://localhost:8080</code> only if the app and Termux server run on the same Android device; from another device, enter your tablet&apos;s local Wi-Fi IP (e.g. <code className="rounded bg-black/40 px-1 text-zinc-200">http://192.168.1.100:8080</code>).
+          Connect to your Termux AP Music Server. Use <code className="rounded bg-black/40 px-1 text-zinc-200">http://localhost:8080</code> only on the same Android device; devices on the same Wi-Fi should use the tablet&apos;s LAN IP. To let users outside your Wi-Fi access the same catalogue, configure a stable public HTTPS server URL in the app build (VITE_AP_SERVER_URL) or enter that URL here. A localhost or private LAN address is not reachable by public users.
         </p>
 
         <form
