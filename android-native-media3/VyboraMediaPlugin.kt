@@ -92,6 +92,14 @@ class VyboraMediaPlugin : Plugin() {
                         emitPlaybackState()
                     }
 
+                    override fun onPositionDiscontinuity(
+                        oldPosition: Player.PositionInfo,
+                        newPosition: Player.PositionInfo,
+                        reason: Int
+                    ) {
+                        emitPlaybackState()
+                    }
+
                     override fun onPlayerError(error: PlaybackException) {
                         mainHandler.removeCallbacks(positionTicker)
                         val data = JSObject().apply {
@@ -100,6 +108,12 @@ class VyboraMediaPlugin : Plugin() {
                         notifyListeners("playbackError", data)
                     }
                 })
+
+                emitPlaybackState()
+                if (controller?.isPlaying == true) {
+                    mainHandler.removeCallbacks(positionTicker)
+                    mainHandler.postDelayed(positionTicker, 500L)
+                }
 
                 pendingPlayCall?.let { queued ->
                     pendingPlayCall = null

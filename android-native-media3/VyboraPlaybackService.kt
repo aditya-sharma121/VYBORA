@@ -1,5 +1,6 @@
 package app.vybora.music
 
+import android.app.PendingIntent
 import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -17,6 +18,7 @@ import androidx.media3.session.MediaSessionService
  * Provides:
  * - Reliable background audio playback when the app is minimized or screen is off
  * - System media notification & lock-screen controls via MediaSessionService
+ * - Session activity PendingIntent so tapping the notification returns to VYBORA
  * - Next/Previous lock-screen & notification actions forwarded to Capacitor
  * - Automatic audio focus, wake lock, and becoming-noisy handling
  */
@@ -83,8 +85,19 @@ class VyboraPlaybackService : MediaSessionService() {
             }
         }
 
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val sessionActivity = PendingIntent.getActivity(
+            this,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         mediaSession = MediaSession.Builder(this, sessionPlayer)
             .setId("vybora_media_session")
+            .setSessionActivity(sessionActivity)
             .build()
     }
 

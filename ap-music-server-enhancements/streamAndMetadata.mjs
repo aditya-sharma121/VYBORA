@@ -54,7 +54,7 @@ export async function extractAudioMetadata(filePath, artworkDir) {
     if (pic && artworkDir) {
       await fs.promises.mkdir(artworkDir, { recursive: true });
       const ext = pic.format === 'image/png' ? '.png' : '.jpg';
-      const base = crypto.createHash('md5').update(filePath).digest('hex');
+      const base = crypto.createHash('sha256').update(filePath).digest('hex').slice(0, 24);
       const outPath = path.join(artworkDir, `${base}${ext}`);
       await fs.promises.writeFile(outPath, pic.data);
       result.artworkPath = outPath;
