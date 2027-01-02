@@ -255,7 +255,7 @@ export async function fetchServerSongs(
   const res = await fetchWithTimeoutRetry(
     endpoint,
     { method: 'GET', cache: 'no-store' },
-    { timeoutMs: 10000, retries: 1, fetchImpl: options.fetchImpl }
+    { timeoutMs: 30000, retries: 1, fetchImpl: options.fetchImpl }
   );
 
   if (!res.ok) {
